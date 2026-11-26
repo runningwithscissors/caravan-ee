@@ -13,6 +13,7 @@ final class Undo
     private const ORDER = [
         'entry'       => ['ChannelEntry', 'entry_id'],
         'media'       => ['File', 'file_id'],
+        'media_dir'   => ['Directory', 'file_id'],
         'term'        => ['Category', 'cat_id'],
         'user'        => ['Member', 'member_id'],
         'field'       => ['ChannelField', 'field_id'],

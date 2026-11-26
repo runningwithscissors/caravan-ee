@@ -2,12 +2,7 @@
 
 namespace BisonDigital\Corral\Commands;
 
-use BisonDigital\Corral\Bundle\BundleInvalid;
-use BisonDigital\Corral\Bundle\BundleReader;
-use BisonDigital\Corral\Import\Context;
-use BisonDigital\Corral\Import\Lock;
-use BisonDigital\Corral\Import\Report;
-use BisonDigital\Corral\Import\StructureApplier;
+use BisonDigital\Corral\Import\ImportJob;
 use BisonDigital\Corral\Plan\Plan;
 use BisonDigital\Corral\Plan\PlanConflict;
 use BisonDigital\Corral\Plan\Planner;
@@ -20,7 +15,7 @@ class CommandImport extends Cli
 {
     public $name = 'Corral: import a bundle';
     public $signature = 'corral:import';
-    public $description = 'Imports a Caravan bundle into ExpressionEngine according to its plan. Re-running updates in place.';
+    public $description = 'Imports a Caravan bundle into ExpressionEngine according to its plan. Re-running updates in place; an interrupted run continues with corral:resume.';
     public $summary = 'Import a bundle.';
     public $usage = 'php eecli.php corral:import <bundle.zip|dir> [--plan=<path>] [--media-from=<dir>] [--batch-size=100] [--only=structure|members|categories|media|entries] [--dry-run] [--debug]';
     public $commandOptions = [
@@ -29,20 +24,20 @@ class CommandImport extends Cli
         'batch-size:' => 'Records per batch (default 100).',
         'only:'       => 'Run one phase group: structure, members, categories, media or entries.',
         'dry-run'     => 'Validate every record against the plan; write nothing.',
-        'debug'       => 'Print memory use per batch.',
+        'debug'       => 'Print memory use per batch, and stack traces on failure.',
     ];
 
     public function handle()
     {
         $path = (string) $this->getFirstUnnamedArgument(null, null, true);
+        $bundle = Runner::openBundle($this, $path);
 
         try {
-            $bundle = BundleReader::open($path);
             $planPath = (string) $this->option('--plan', Plan::defaultPath($bundle->source()));
             $plan = is_file($planPath) ? Plan::load($planPath) : new Plan((new Planner($bundle))->build());
             $plan->validate();
-        } catch (BundleInvalid | PlanConflict $e) {
-            $this->error('Cannot import:');
+        } catch (PlanConflict $e) {
+            $this->error('The plan is not valid:');
             foreach ($e->problems() as $problem) {
                 $this->write('  - ' . $problem);
             }
@@ -52,19 +47,26 @@ class CommandImport extends Cli
             $this->fail(sprintf('The plan is for %s but the bundle is from %s.', $plan->sourceSite(), $bundle->sourceSite()));
         }
 
-        $lock = new Lock();
-        if (! $lock->acquire()) {
-            $this->fail('Another Corral import or undo is running (connection ' . $lock->holder() . '). Wait for it to finish.');
+        $mediaFrom = $this->option('--media-from');
+        if ($mediaFrom !== null && ! is_dir((string) $mediaFrom)) {
+            $this->fail("--media-from {$mediaFrom} is not a directory readable from this server.");
+        }
+        $only = $this->option('--only');
+        if ($mediaFrom === null && in_array($only, [null, 'media'], true)) {
+            $this->error('No --media-from: files will not be imported, and file fields will stay empty.');
         }
 
-        $ctx = new Context($bundle, $plan, new Report(), (int) (ee()->config->item('site_id') ?: 1), $this->option('--media-from'), (bool) $this->option('--dry-run', false), fn (string $m) => $this->write($m));
         try {
-            (new StructureApplier($ctx))->apply();
-        } finally {
-            $lock->release();
+            $job = ImportJob::create($bundle, $plan, [
+                'batch_size' => max(1, (int) $this->option('--batch-size', 100)),
+                'media_from' => $mediaFrom === null ? null : rtrim((string) $mediaFrom, '/'),
+                'only'       => $only,
+                'dry_run'    => (bool) $this->option('--dry-run', false),
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            $this->fail($e->getMessage());
         }
 
-        $counts = $ctx->report->counts('structure');
-        $this->info('Structure: ' . ($counts ? json_encode($counts) : 'already in place, nothing changed'));
+        Runner::run($this, $job, $bundle, $plan, (bool) $this->option('--debug', false));
     }
 }

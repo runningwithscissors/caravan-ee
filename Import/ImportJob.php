@@ -1,0 +1,329 @@
+<?php
+
+namespace BisonDigital\Corral\Import;
+
+use BisonDigital\Corral\Bundle\BundleReader;
+use BisonDigital\Corral\Plan\Plan;
+
+/**
+ * One import run, driven batch by batch, resumable.
+ *
+ * Phases: structure → members → categories → category_parents → media →
+ * entries:{type}… → references:{type}… → report.
+ *
+ * Record phases read an NDJSON file from a committed byte offset. Each record is written
+ * in its own DB transaction together with its identity-map row, so a killed process leaves
+ * either both or neither. The offset is saved after each batch; a batch that was
+ * interrupted is simply re-run from the saved offset, and because every write is an upsert
+ * keyed by the identity map, re-running records already written updates them instead of
+ * duplicating them.
+ *
+ * State lives in exp_corral_jobs; the plan the job runs with is copied into the job
+ * directory (system/user/cache/corral/jobs/{id}/) so a resume uses exactly the same plan.
+ */
+final class ImportJob
+{
+    public const PHASE_FILES = [
+        'members'          => 'users.ndjson',
+        'categories'       => 'terms.ndjson',
+        'category_parents' => 'terms.ndjson',
+        'media'            => 'media.ndjson',
+    ];
+
+    /** Records written by this PHP process (dev crash hook). */
+    private static int $recordsThisProcess = 0;
+
+    private string $id;
+    private array $state;
+    private ?Context $ctx = null;
+
+    private function __construct(string $id, array $state)
+    {
+        $this->id = $id;
+        $this->state = $state;
+    }
+
+    /**
+     * @param array $options batch_size, media_from, only, dry_run
+     */
+    public static function create(BundleReader $bundle, Plan $plan, array $options): self
+    {
+        $id = bin2hex(random_bytes(16));
+        $dir = self::dirFor($id);
+        if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
+            throw new \RuntimeException("Cannot create job directory {$dir}");
+        }
+        BundleReader::guard(dirname($dir));
+        $plan->save($dir . '/plan.json');
+
+        $phases = self::phases($plan, $options['only'] ?? null, ! empty($options['media_from']));
+        $job = new self($id, [
+            'bundle'      => $bundle->source(),
+            'source_site' => $bundle->sourceSite(),
+            'plan_hash'   => $plan->hash(),
+            'options'     => $options,
+            'phases'      => $phases,
+            'phase_index' => 0,
+            'offset'      => 0,
+            'report'      => [],
+            'status'      => 'running',
+            'error'       => null,
+        ]);
+        ee()->db->insert(CORRAL_TABLE_PREFIX . 'jobs', [
+            'job_id'      => $id,
+            'source_site' => $bundle->sourceSite(),
+            'bundle_path' => $bundle->source(),
+            'status'      => 'running',
+            'phase'       => $phases[0] ?? '',
+            'state'       => json_encode($job->state),
+            'created_at'  => time(),
+            'updated_at'  => time(),
+        ]);
+
+        return $job;
+    }
+
+    public static function load(string $id): ?self
+    {
+        if (! preg_match('/^[a-f0-9]{32}$/', $id)) {
+            return null;
+        }
+        $row = ee()->db->where('job_id', $id)->get(CORRAL_TABLE_PREFIX . 'jobs')->row_array();
+        if (! $row) {
+            return null;
+        }
+        $state = json_decode((string) $row['state'], true) ?: [];
+        $state['status'] = $row['status'];
+        $state['error'] = $row['error'];
+
+        return new self($id, $state);
+    }
+
+    /** @return array[] all jobs, newest first */
+    public static function all(): array
+    {
+        return ee()->db->order_by('created_at', 'desc')->get(CORRAL_TABLE_PREFIX . 'jobs')->result_array();
+    }
+
+    public static function dirFor(string $id): string
+    {
+        return BundleReader::cacheDir() . '/jobs/' . $id;
+    }
+
+    /**
+     * @return string[]
+     */
+    public static function phases(Plan $plan, ?string $only, bool $withMedia): array
+    {
+        $entries = [];
+        $refs = [];
+        foreach ($plan->channels() as $c) {
+            $entries[] = 'entries:' . $c['post_type'];
+            $refs[] = 'references:' . $c['post_type'];
+        }
+        $groups = [
+            'structure'  => ['structure'],
+            'members'    => ['members'],
+            'categories' => ['categories', 'category_parents'],
+            'media'      => $withMedia ? ['media'] : [],
+            'entries'    => array_merge($entries, $refs),
+        ];
+        if ($only !== null && $only !== '') {
+            if (! isset($groups[$only])) {
+                throw new \InvalidArgumentException("--only must be one of: " . implode(', ', array_keys($groups)));
+            }
+
+            return array_merge($groups[$only], ['report']);
+        }
+
+        return array_merge(array_merge(...array_values($groups)), ['report']);
+    }
+
+    public function id(): string
+    {
+        return $this->id;
+    }
+
+    public function state(): array
+    {
+        return $this->state;
+    }
+
+    public function dir(): string
+    {
+        return self::dirFor($this->id);
+    }
+
+    public function planPath(): string
+    {
+        return $this->dir() . '/plan.json';
+    }
+
+    public function bundlePath(): string
+    {
+        return (string) $this->state['bundle'];
+    }
+
+    public function options(): array
+    {
+        return (array) ($this->state['options'] ?? []);
+    }
+
+    public function finished(): bool
+    {
+        return ($this->state['status'] ?? '') === 'finished';
+    }
+
+    public function attach(Context $ctx): void
+    {
+        $this->ctx = $ctx;
+        $ctx->report = new Report((array) ($this->state['report'] ?? []));
+    }
+
+    /**
+     * Run every remaining phase.
+     *
+     * @param callable(string $phase, int $done, ?int $total): void $progress
+     */
+    public function run(callable $progress): void
+    {
+        $ctx = $this->ctx;
+        ee()->db->save_queries = false;
+        $this->state['status'] = 'running';
+        $this->state['error'] = null;
+        $this->save();
+
+        $handlers = new Handlers($ctx);
+        $batch = max(1, (int) ($this->options()['batch_size'] ?? 100));
+
+        try {
+            while ($this->state['phase_index'] < count($this->state['phases'])) {
+                $phase = $this->state['phases'][$this->state['phase_index']];
+
+                if ($phase === 'structure') {
+                    (new StructureApplier($ctx))->apply();
+                    $progress($phase, 1, 1);
+                    $this->advance();
+                    continue;
+                }
+                if ($phase === 'report') {
+                    $handlers->finish($this);
+                    $progress($phase, 1, 1);
+                    $this->advance();
+                    continue;
+                }
+
+                [$file, $total] = $this->fileFor($phase);
+                $handler = $handlers->for($phase);
+                $cursor = $ctx->bundle->cursor($file, (int) $this->state['offset']);
+                $n = 0;
+                $exhausted = false;
+                while ($n < $batch) {
+                    $record = $cursor->next();
+                    if ($record === null) {
+                        $exhausted = true;
+                        break;
+                    }
+                    $this->inTransaction(fn () => $handler($record));
+                    $n++;
+                    $this->maybeCrash();
+                }
+                $this->state['offset'] = $cursor->offset();
+                $this->state['done'] = (int) ($this->state['done'] ?? 0) + $n;
+                $cursor->close();
+                $progress($phase, (int) $this->state['done'], $total);
+
+                if ($exhausted) {
+                    $this->advance();
+                } else {
+                    $this->save();
+                }
+                Runtime::betweenBatches($ctx);
+            }
+        } catch (\Throwable $e) {
+            $this->state['status'] = 'failed';
+            $this->state['error'] = $e->getMessage();
+            $this->save();
+            throw $e;
+        }
+
+        $this->state['status'] = 'finished';
+        $this->save();
+    }
+
+    public function currentPhase(): string
+    {
+        return (string) ($this->state['phases'][$this->state['phase_index']] ?? 'finished');
+    }
+
+    /**
+     * @return array{0: string, 1: ?int} NDJSON file and record count for a phase
+     */
+    private function fileFor(string $phase): array
+    {
+        if (isset(self::PHASE_FILES[$phase])) {
+            $what = ['members' => 'users', 'categories' => 'terms', 'category_parents' => 'terms', 'media' => 'media'][$phase];
+
+            return [self::PHASE_FILES[$phase], $this->ctx->bundle->count($what)];
+        }
+        [$kind, $type] = explode(':', $phase, 2);
+
+        return ["content/{$type}.ndjson", $this->ctx->bundle->count('content', $type)];
+    }
+
+    private function advance(): void
+    {
+        $this->state['phase_index']++;
+        $this->state['offset'] = 0;
+        $this->state['done'] = 0;
+        $this->save();
+    }
+
+    private function save(): void
+    {
+        if ($this->ctx) {
+            $this->state['report'] = $this->ctx->report->toArray();
+        }
+        ee()->db->where('job_id', $this->id)->update(CORRAL_TABLE_PREFIX . 'jobs', [
+            'status'     => $this->state['status'],
+            'phase'      => $this->currentPhase(),
+            'state'      => json_encode($this->state),
+            'error'      => $this->state['error'],
+            'updated_at' => time(),
+        ]);
+    }
+
+    /**
+     * One record = one transaction (its EE rows and its identity-map row).
+     */
+    private function inTransaction(callable $write): void
+    {
+        ee()->db->trans_begin();
+        try {
+            $write();
+        } catch (\Throwable $e) {
+            ee()->db->trans_rollback();
+            throw $e;
+        }
+        if (ee()->db->trans_status() === false) {
+            ee()->db->trans_rollback();
+            throw new \RuntimeException('A database write failed; the record was rolled back.');
+        }
+        ee()->db->trans_commit();
+    }
+
+    /**
+     * Dev-only: CORRAL_DEBUG_DIE_AFTER_RECORDS makes the process exit after that many
+     * records, after a write and before the batch offset is committed — the worst moment.
+     */
+    private function maybeCrash(): void
+    {
+        self::$recordsThisProcess++;
+        // A constant, or the same name as an environment variable (the CLI cannot define constants).
+        $limit = defined('CORRAL_DEBUG_DIE_AFTER_RECORDS') ? (int) constant('CORRAL_DEBUG_DIE_AFTER_RECORDS') : (int) getenv('CORRAL_DEBUG_DIE_AFTER_RECORDS');
+        if ($limit > 0 && self::$recordsThisProcess >= $limit) {
+            fwrite(STDERR, 'CORRAL_DEBUG_DIE_AFTER_RECORDS reached: exiting mid-batch' . PHP_EOL);
+            exit(3);
+        }
+    }
+}

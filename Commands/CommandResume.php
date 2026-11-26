@@ -2,22 +2,39 @@
 
 namespace BisonDigital\Corral\Commands;
 
+use BisonDigital\Corral\Import\ImportJob;
+use BisonDigital\Corral\Plan\Plan;
 use ExpressionEngine\Cli\Cli;
 
 /**
- * `corral:resume` (built in a later step).
+ * `corral:resume <job_id>` — continue a failed or interrupted import where it stopped.
  */
 class CommandResume extends Cli
 {
-    public $name = 'Corral: resume';
+    public $name = 'Corral: resume an import';
     public $signature = 'corral:resume';
-    public $description = 'Not built yet.';
-    public $summary = 'Not built yet.';
-    public $usage = 'php eecli.php corral:resume';
-    public $commandOptions = [];
+    public $description = 'Continues a failed or interrupted import from its last committed batch, with the same plan and options.';
+    public $summary = 'Resume an interrupted import.';
+    public $usage = 'php eecli.php corral:resume <job_id> [--debug]';
+    public $commandOptions = [
+        'debug' => 'Print memory use per batch, and stack traces on failure.',
+    ];
 
     public function handle()
     {
-        $this->fail('corral:resume is not built yet.');
+        $id = (string) $this->getFirstUnnamedArgument(null, null, true);
+        $job = ImportJob::load($id);
+        if (! $job) {
+            $this->fail("No import job {$id}. List jobs with: php system/ee/eecli.php corral:status");
+        }
+        if ($job->finished()) {
+            $this->info('That import already finished.');
+            exit(0);
+        }
+
+        $bundle = Runner::openBundle($this, $job->bundlePath());
+        $plan = Plan::load($job->planPath());
+        $this->write(sprintf('Resuming at %s.', $job->currentPhase()));
+        Runner::run($this, $job, $bundle, $plan, (bool) $this->option('--debug', false));
     }
 }
