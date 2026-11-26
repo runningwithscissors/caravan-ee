@@ -188,7 +188,9 @@ final class ImportJob
     public function run(callable $progress): void
     {
         $ctx = $this->ctx;
+        // Neither query log may grow for the life of a long import.
         ee()->db->save_queries = false;
+        ee('Database')->getLog()->saveQueries(false);
         $this->state['status'] = 'running';
         $this->state['error'] = null;
         $this->save();

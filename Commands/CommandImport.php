@@ -56,6 +56,11 @@ class CommandImport extends Cli
             $this->error('No --media-from: files will not be imported, and file fields will stay empty.');
         }
 
+        $holder = (new \BisonDigital\Corral\Import\Lock())->holder();
+        if ($holder !== null) {
+            $this->fail("Another Corral import or undo is running (database connection {$holder}). Wait for it to finish.");
+        }
+
         try {
             $job = ImportJob::create($bundle, $plan, [
                 'batch_size' => max(1, (int) $this->option('--batch-size', 100)),

@@ -49,7 +49,11 @@ final class EntryImporter
 
         if ($created) {
             $entry = ee('Model')->make('ChannelEntry');
-            $entry->Channel = $channel;
+            // Set the key, not the relation: assigning one shared Channel object makes it
+            // collect every new entry on its side of the relationship, so memory and time
+            // grew with each record (150 MB per 100 entries). The entry loads its own
+            // Channel from channel_id when it needs the field layout.
+            $entry->channel_id = $channel->channel_id;
             $entry->site_id = $this->ctx->siteId;
             $entry->ip_address = '127.0.0.1';
             $entry->versioning_enabled = false;

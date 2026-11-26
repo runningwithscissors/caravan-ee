@@ -3,19 +3,172 @@
 namespace BisonDigital\Corral\Import;
 
 /**
- * Rewrites media URLs in imported HTML (step 7). Pass-through for now.
+ * Rewrites media URLs in imported HTML (rte fields: post bodies and ACF wysiwyg values).
+ *
+ * URLs become EE file tags, `{file:ID:url}`, which EE expands on output (Typography and the
+ * RTE editor both call File_field::parse_string), so content keeps working when the site
+ * moves from staging to production.
+ *
+ * Every URL under the source site's uploads path (src, href, poster, data-src…) that
+ * belongs to an imported file is pointed at the EE file, including WordPress's generated
+ * variants (`photo-300x200.jpg`, `photo-scaled.jpg`, `photo-rotated.jpg`), which map to the
+ * original. srcset/sizes attributes that list WordPress-generated sizes are dropped: EE
+ * has its own manipulations. Links to other WordPress permalinks are left alone and counted
+ * for the report (redirects.csv covers them).
+ *
+ * Attributes are found with DOMDocument, not regular expressions; only the URLs that change
+ * are replaced in the original string, so the rest of the markup is returned unchanged.
  */
 final class ContentRewriter
 {
+    private const URL_ATTRIBUTES = ['src', 'href', 'poster', 'data-src', 'data-full-url', 'data-link'];
+
     private Context $ctx;
+    private string $uploadsUrl;
+    private string $site;
+    /** @var array<string, string>|null relative path → {file:ID:url} */
+    private ?array $byPath = null;
 
     public function __construct(Context $ctx)
     {
         $this->ctx = $ctx;
+        $this->site = rtrim($ctx->bundle->sourceSite(), '/');
+        $this->uploadsUrl = $this->site . '/wp-content/uploads/';
     }
 
     public function rewrite(string $html, string $field): string
     {
+        if ($html === '' || (stripos($html, '/wp-content/uploads/') === false && stripos($html, (string) parse_url($this->site, PHP_URL_HOST)) === false)) {
+            return $html;
+        }
+
+        $doc = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $doc->loadHTML('<?xml encoding="UTF-8"?><div>' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $replace = [];
+        $dropSrcset = false;
+        foreach ((new \DOMXPath($doc))->query('//*[@*]') as $node) {
+            foreach (self::URL_ATTRIBUTES as $attr) {
+                if (! $node->hasAttribute($attr)) {
+                    continue;
+                }
+                $url = $node->getAttribute($attr);
+                $new = $this->map($url);
+                if ($new !== null) {
+                    $replace[$url] = $new;
+                    $this->ctx->report->count('content', 'media URLs rewritten');
+                } elseif ($this->isUpload($url)) {
+                    $this->ctx->report->note('media URLs left unchanged (file not imported)', $this->relative($url));
+                } elseif ($attr === 'href' && $this->isPermalink($url)) {
+                    $this->ctx->report->note('WordPress links left in content', $this->absolute($url));
+                }
+            }
+            if ($node->hasAttribute('srcset')) {
+                $first = preg_split('/\s+/', trim($node->getAttribute('srcset')))[0] ?? '';
+                if ($this->isUpload($first)) {
+                    $dropSrcset = true;
+                }
+            }
+        }
+
+        // Longest first, so a URL that is a prefix of another is not replaced inside it.
+        uksort($replace, fn ($a, $b) => strlen($b) <=> strlen($a));
+        foreach ($replace as $from => $to) {
+            $html = str_replace([$from, htmlspecialchars($from, ENT_QUOTES | ENT_HTML5, 'UTF-8', false)], $to, $html);
+        }
+        if ($dropSrcset) {
+            $html = preg_replace('/\s(?:srcset|sizes)=("[^"]*"|\'[^\']*\')/i', '', $html, -1, $n);
+            if ($n) {
+                $this->ctx->report->count('content', 'srcset/sizes attributes removed');
+            }
+        }
+
         return $html;
+    }
+
+    /**
+     * The EE URL for a WordPress upload URL, or null when it is not an upload or the file
+     * was not imported.
+     */
+    private function map(string $url): ?string
+    {
+        if (! $this->isUpload($url)) {
+            return null;
+        }
+        $this->load();
+        $relative = $this->relative($url);
+        $relative = rawurldecode(explode('?', explode('#', $relative)[0])[0]);
+
+        foreach ([$relative, self::original($relative)] as $candidate) {
+            if (isset($this->byPath[$candidate])) {
+                return $this->byPath[$candidate];
+            }
+        }
+
+        return null;
+    }
+
+    /** WordPress size variants → the original file name. */
+    public static function original(string $relative): string
+    {
+        return preg_replace('/-(?:\d+x\d+|scaled|rotated|e\d{10,})(?=\.[a-z0-9]+$)/i', '', $relative);
+    }
+
+    private function isUpload(string $url): bool
+    {
+        $abs = $this->absolute($url);
+
+        return $abs !== null && stripos($abs, $this->uploadsUrl) === 0;
+    }
+
+    private function relative(string $url): string
+    {
+        return (string) substr((string) $this->absolute($url), strlen($this->uploadsUrl));
+    }
+
+    private function absolute(string $url): ?string
+    {
+        $url = trim(html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($url === '' || str_starts_with($url, '#') || preg_match('#^(mailto|tel|javascript|data):#i', $url)) {
+            return null;
+        }
+        $scheme = (string) parse_url($this->site, PHP_URL_SCHEME);
+        if (str_starts_with($url, '//')) {
+            $url = $scheme . ':' . $url;
+        } elseif (str_starts_with($url, '/')) {
+            $url = $this->site . $url;
+        } elseif (! preg_match('#^https?://#i', $url)) {
+            return null; // relative to the page: cannot know the base
+        }
+
+        // http and https of the same host are the same site.
+        return preg_replace('#^https?://#i', $scheme . '://', $url);
+    }
+
+    private function isPermalink(string $url): bool
+    {
+        $abs = $this->absolute($url);
+
+        return $abs !== null && stripos($abs, $this->site . '/') === 0
+            && ! $this->isUpload($url) && ! str_contains($abs, '/wp-admin/') && ! str_contains($abs, '/wp-content/') && ! str_contains($abs, '/wp-includes/');
+    }
+
+    /**
+     * relative path → EE URL for every imported file (built once per run).
+     */
+    private function load(): void
+    {
+        if ($this->byPath !== null) {
+            return;
+        }
+        $this->byPath = [];
+        foreach ($this->ctx->map->rows('media') as $row) {
+            if ($row['ee_id'] > 0 && ! empty($row['meta']['path'])) {
+                $this->byPath[(string) $row['meta']['path']] = '{file:' . $row['ee_id'] . ':url}';
+            }
+        }
     }
 }

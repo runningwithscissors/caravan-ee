@@ -74,7 +74,7 @@ final class ValueConverter
         $value = $this->convert($spec, $raw, $refs, $fieldId);
 
         $out = ['field_id_' . $fieldId => $value];
-        if ($spec['type'] === 'date' && ($spec['acf_type'] ?? '') !== 'date_time_picker' && $value !== '') {
+        if ($spec['type'] === 'date' && ($spec['acf_type'] ?? '') !== 'date_time_picker' && ! empty($value)) {
             $out['field_dt_' . $fieldId] = $this->timezone;
         }
 
@@ -338,7 +338,10 @@ final class ValueConverter
     private function date($value, bool $withTime)
     {
         if (! is_string($value) || $value === '') {
-            return '';
+            // EE's date column defaults to 0, and a new entry ignores NULL (so gets 0) while an
+            // update writes NULL. 0 on both paths keeps re-imports identical; EE renders 0 as
+            // an empty date.
+            return 0;
         }
         try {
             if ($withTime) {
