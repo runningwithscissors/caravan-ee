@@ -242,7 +242,8 @@ final class ImportJob
             }
         } catch (\Throwable $e) {
             $this->state['status'] = 'failed';
-            $this->state['error'] = $e->getMessage();
+            // Database errors embed the whole statement (with content): keep the message readable.
+            $this->state['error'] = mb_substr(strip_tags(html_entity_decode($e->getMessage(), ENT_QUOTES)), 0, 1000);
             $this->save();
             throw $e;
         }

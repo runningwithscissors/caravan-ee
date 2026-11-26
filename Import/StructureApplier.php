@@ -248,6 +248,9 @@ final class StructureApplier
         $this->flushTableCache();
 
         $fieldId = (int) $field->field_id;
+        if (in_array($spec['type'], ['rte', 'textarea'], true)) {
+            $this->widenColumn($fieldId);
+        }
         if ($spec['type'] === 'grid') {
             $this->gridColumns($fieldId, $spec['columns'] ?? []);
         } elseif ($spec['type'] === 'file_grid') {
@@ -387,6 +390,20 @@ final class StructureApplier
             throw new \RuntimeException("Cannot save {$what}: " . implode('; ', $errors));
         }
         $object->save();
+    }
+
+    /**
+     * EE stores rte and textarea data in TEXT (64 KB). WordPress content regularly runs
+     * past that once rendered (galleries, embeds), so widen the column to MEDIUMTEXT.
+     */
+    private function widenColumn(int $fieldId): void
+    {
+        $table = ee()->db->dbprefix . 'channel_data_field_' . $fieldId;
+        $this->flushTableCache();
+        if (ee()->db->table_exists('channel_data_field_' . $fieldId)) {
+            ee()->db->query("ALTER TABLE `{$table}` MODIFY `field_id_{$fieldId}` MEDIUMTEXT NULL");
+        }
+        $this->flushTableCache();
     }
 
     /** DDL never invalidates EE's table-name cache (Shepherd, Decision 5a). */
