@@ -3,6 +3,7 @@
 namespace BisonDigital\Corral\Commands;
 
 use BisonDigital\Corral\Bundle\BundleReader;
+use BisonDigital\Corral\Plan\Plan;
 use ExpressionEngine\Cli\Cli;
 
 /**
@@ -50,5 +51,91 @@ final class Output
         if ($unresolved) {
             $cli->write('  Unresolved references in the bundle (left empty on import): ' . json_encode($unresolved));
         }
+    }
+
+    public static function planSummary(Cli $cli, Plan $plan): void
+    {
+        $data = $plan->data();
+
+        $rows = [];
+        foreach ($plan->channels() as $c) {
+            $fields = 0;
+            foreach ($c['field_groups'] as $key) {
+                $fields += count(array_filter($plan->fieldGroup($key)['fields'] ?? [], fn ($f) => ! empty($f['type'])));
+            }
+            $rows[] = [
+                $c['post_type'],
+                $c['name'] . ($c['reuse_existing_id'] ? ' (existing #' . $c['reuse_existing_id'] . ')' : ''),
+                $c['entries'],
+                implode(', ', $c['category_groups']) ?: '—',
+                count($c['field_groups']) . ' groups, ' . $fields . ' fields',
+            ];
+        }
+        $cli->write('Channels');
+        $cli->table(['Post type', 'Channel', 'Entries', 'Category groups', 'Fields'], $rows);
+
+        $rows = [];
+        foreach ($plan->fieldGroups() as $g) {
+            foreach ($g['fields'] as $f) {
+                $rows[] = [$g['short_name'], $f['name'] ?? '—', ($f['acf_type'] ?? 'core') . ' → ' . ($f['type'] ?? 'skipped'), self::note($f)];
+                foreach ($f['layouts'] ?? [] as $layout) {
+                    foreach ($layout['fields'] as $inner) {
+                        $rows[] = ['  ' . $layout['group']['short_name'], $inner['name'] ?? '—', ($inner['acf_type'] ?? '') . ' → ' . ($inner['type'] ?? 'skipped'), self::note($inner)];
+                    }
+                }
+            }
+        }
+        $cli->write('Fields');
+        $cli->table(['Field group', 'EE field', 'Type', 'Notes'], $rows);
+
+        foreach ($data['unassigned_field_groups'] ?? [] as $g) {
+            $cli->write(sprintf('Not created: field group %s ("%s"): %s.', $g['key'], $g['title'], $g['reason']));
+        }
+
+        $map = [];
+        foreach ($data['statuses'] as $wp => $ee) {
+            $map[] = "{$wp}→{$ee}";
+        }
+        $cli->write('Statuses:  ' . implode(', ', $map));
+        $m = $data['members'];
+        $cli->write(sprintf('Members:   %s (unmatched authors → member #%d)', $m['strategy'], $m['fallback_member_id']));
+        $u = $data['upload_destination'];
+        $cli->write('Files:     ' . ($u['reuse_existing_id'] ? 'existing upload destination #' . $u['reuse_existing_id'] : sprintf('new upload destination "%s" at %s', $u['name'], $u['server_path'])));
+
+        $notes = [];
+        foreach ($data['not_mapped'] as $type => $n) {
+            foreach (['sticky', 'comments_open', 'template', 'password_protected', 'seo', 'builder_content', 'render_errors'] as $k) {
+                if (! empty($n[$k])) {
+                    $notes[] = "{$type}: {$n[$k]} {$k}";
+                }
+            }
+            if (! empty($n['meta_other'])) {
+                $notes[] = "{$type}: " . count($n['meta_other']) . ' other meta keys (' . implode(', ', array_slice(array_keys($n['meta_other']), 0, 5)) . (count($n['meta_other']) > 5 ? ', …' : '') . ')';
+            }
+        }
+        if ($notes) {
+            $cli->write('Not mapped (listed in the plan under not_mapped; SEO comes in a later release):');
+            foreach ($notes as $note) {
+                $cli->write('  - ' . $note);
+            }
+        }
+    }
+
+    private static function note(array $spec): string
+    {
+        if (! empty($spec['skip'])) {
+            return 'skipped: ' . $spec['skip'];
+        }
+        if (! empty($spec['fallback'])) {
+            return 'fallback: ' . $spec['fallback'];
+        }
+        if (! empty($spec['columns'])) {
+            return count($spec['columns']) . ' columns: ' . implode(', ', array_map(fn ($c) => $c['name'] . ' (' . $c['type'] . ')', $spec['columns']));
+        }
+        if (! empty($spec['layouts'])) {
+            return count($spec['layouts']) . ' layouts: ' . implode(', ', array_column($spec['layouts'], 'name'));
+        }
+
+        return '';
     }
 }

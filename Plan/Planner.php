@@ -1,0 +1,451 @@
+<?php
+
+namespace BisonDigital\Corral\Plan;
+
+use BisonDigital\Corral\Bundle\BundleReader;
+use BisonDigital\Corral\Import\IdentityMap;
+
+/**
+ * Builds the default plan for a bundle: every mapping decision, written down so it can be
+ * reviewed and edited before anything is imported.
+ *
+ * Reads the EE database (existing names, Corral's identity map) but never writes to it.
+ * The same bundle on the same site always produces the same plan.
+ */
+final class Planner
+{
+    private const STATUS_DEFAULTS = [
+        'publish' => 'open',
+        'future'  => 'open',
+        'draft'   => 'draft',
+        'pending' => 'pending',
+        'private' => 'private',
+    ];
+
+    private BundleReader $bundle;
+    private string $existing;
+    private int $siteId;
+
+    /** @var array<string, true> EE field names in use by objects Corral does not own. */
+    private array $foreignFields = [];
+    /** @var array<string, true> Names allocated in this plan. */
+    private array $allocated = [];
+    /** @var array<string, true> */
+    private array $reserved = [];
+
+    public function __construct(BundleReader $bundle, string $existing = 'reuse', int $siteId = 1)
+    {
+        $this->bundle = $bundle;
+        $this->existing = $existing === 'fail' ? 'fail' : 'reuse';
+        $this->siteId = $siteId;
+    }
+
+    /**
+     * @return array The plan.
+     * @throws PlanConflict When --existing=fail and a planned object already exists.
+     */
+    public function build(): array
+    {
+        $this->loadExisting();
+        $schema = $this->bundle->schema();
+        $manifest = $this->bundle->manifest();
+        $stats = $this->scanEntries();
+        $conflicts = [];
+
+        $types = [];
+        foreach ((array) ($schema['post_types'] ?? []) as $pt) {
+            if (in_array($pt['name'], $this->bundle->contentTypes(), true)) {
+                $types[$pt['name']] = $pt;
+            }
+        }
+
+        // ------------------------------------------------------------ category groups
+        $taxonomies = [];
+        $existingCatGroups = $this->column("SELECT group_id, group_name FROM {pre}category_groups WHERE site_id = {$this->siteId}", 'group_name', 'group_id');
+        $termCounts = $this->termCounts();
+        foreach ((array) ($schema['taxonomies'] ?? []) as $tax) {
+            $usedBy = array_values(array_intersect((array) $tax['object_types'], array_keys($types)));
+            if (! $usedBy) {
+                continue;
+            }
+            $name = (string) $tax['label'];
+            $reuse = $this->ownedId('taxonomy', $tax['name']) === null && isset($existingCatGroups[$name]) ? (int) $existingCatGroups[$name] : null;
+            if ($reuse !== null && $this->existing === 'fail') {
+                $conflicts[] = "category group \"{$name}\" already exists";
+            }
+            $taxonomies[] = [
+                'taxonomy'          => $tax['name'],
+                'name'              => $name,
+                'hierarchical'      => (bool) $tax['hierarchical'],
+                'terms'             => $termCounts[$tax['name']] ?? 0,
+                'reuse_existing_id' => $reuse,
+                'import'            => true,
+            ];
+        }
+
+        // ------------------------------------------------------------ field groups (ACF)
+        $fieldGroups = [];
+        $unassigned = [];
+        $acfGroupsByType = [];
+        $groupsByKey = [];
+        foreach ((array) ($schema['field_groups'] ?? []) as $group) {
+            $groupsByKey[$group['key']] = $group;
+        }
+
+        foreach ($types as $type => $pt) {
+            $assigned = [];
+            foreach ($groupsByKey as $key => $group) {
+                if (in_array($type, (array) $group['applies_to'], true)) {
+                    $assigned[$key] = 'location rule: post type';
+                }
+            }
+            // Fields seen on entries but not covered by those groups: ACF matched another
+            // group through a non-post-type rule (template, taxonomy…).
+            $covered = [];
+            foreach (array_keys($assigned) as $key) {
+                foreach ($groupsByKey[$key]['fields'] as $f) {
+                    $covered[$f['name']] = true;
+                }
+            }
+            foreach (array_keys($stats[$type]['field_names']) as $fieldName) {
+                if (isset($covered[$fieldName])) {
+                    continue;
+                }
+                foreach ($groupsByKey as $key => $group) {
+                    if (in_array($fieldName, array_column($group['fields'], 'name'), true)) {
+                        $assigned[$key] = 'matched on entries (non-post-type location rule)';
+                        foreach ($group['fields'] as $f) {
+                            $covered[$f['name']] = true;
+                        }
+                        break;
+                    }
+                }
+            }
+            $acfGroupsByType[$type] = $assigned;
+        }
+
+        $map = new FieldTypeMap(fn (string $hint, string $context) => $this->allocate($hint));
+        foreach ($groupsByKey as $key => $group) {
+            $users = array_keys(array_filter($acfGroupsByType, fn ($a) => isset($a[$key])));
+            if (! $users) {
+                $unassigned[] = [
+                    'key'    => $key,
+                    'title'  => $group['title'],
+                    'reason' => 'no exported post type uses it (applies to: ' . (implode(', ', $group['applies_to']) ?: 'other rules') . ')',
+                ];
+                continue;
+            }
+            $fields = [];
+            foreach ($group['fields'] as $def) {
+                foreach ($map->specs($def, [], '', FieldTypeMap::TOP) as $spec) {
+                    $fields[] = $this->keyed($spec, $key);
+                }
+            }
+            $fieldGroups[] = [
+                'key'        => $key,
+                'origin'     => 'acf',
+                'title'      => (string) $group['title'],
+                'short_name' => $this->groupShortName(preg_replace('/^group_/', '', $key)),
+                'active'     => (bool) ($group['active'] ?? true),
+                'fields'     => $fields,
+            ];
+        }
+
+        // ------------------------------------------------------------ channels
+        $channels = [];
+        $existingChannels = $this->column("SELECT channel_id, channel_name FROM {pre}channels WHERE site_id = {$this->siteId}", 'channel_name', 'channel_id');
+        foreach ($types as $type => $pt) {
+            $name = FieldTypeMap::shortName($type);
+            $reuse = $this->ownedId('post_type', $type) === null && isset($existingChannels[$name]) ? (int) $existingChannels[$name] : null;
+            if ($reuse !== null && $this->existing === 'fail') {
+                $conflicts[] = "channel \"{$name}\" already exists";
+            }
+            $s = $stats[$type];
+            $coreKey = 'core:' . $type;
+            $core = [];
+            $label = (string) $pt['label'];
+            if ($s['body']) {
+                $core[] = $this->coreSpec($coreKey, $name . '_body', $label . ' body', 'rte', ['core' => 'content', 'content_source' => 'rendered']);
+                $core[] = $this->coreSpec($coreKey, $name . '_wp_raw', $label . ' WordPress source', 'textarea', ['core' => 'content_raw'], ['hidden' => true]);
+            }
+            if ($s['excerpt']) {
+                $core[] = $this->coreSpec($coreKey, $name . '_excerpt', 'Excerpt', 'textarea', ['core' => 'excerpt']);
+            }
+            if ($s['featured']) {
+                $core[] = $this->coreSpec($coreKey, $name . '_featured_image', 'Featured image', 'file', ['core' => 'featured_media'], ['content_type' => 'image']);
+            }
+            if (! empty($pt['hierarchical']) && $s['parent']) {
+                $core[] = $this->coreSpec($coreKey, $name . '_parent', 'Parent', 'relationship', ['core' => 'parent'], ['post_types' => [$type], 'multiple' => false, 'max' => 1]);
+            }
+            $groupKeys = [];
+            if ($core) {
+                $fieldGroups[] = [
+                    'key'        => $coreKey,
+                    'origin'     => 'core',
+                    'title'      => $label . ' (WordPress)',
+                    'short_name' => $this->groupShortName($name . '_wordpress'),
+                    'active'     => true,
+                    'fields'     => $core,
+                ];
+                $groupKeys[] = $coreKey;
+            }
+            foreach ($acfGroupsByType[$type] as $key => $why) {
+                $groupKeys[] = $key;
+            }
+
+            $channels[] = [
+                'post_type'         => $type,
+                'name'              => $name,
+                'title'             => $label,
+                'entries'           => $this->bundle->count('content', $type),
+                'statuses'          => $s['statuses'],
+                'reuse_existing_id' => $reuse,
+                'import'            => true,
+                'category_groups'   => array_values(array_map(fn ($t) => $t['taxonomy'], array_filter($taxonomies, fn ($t) => in_array($type, $this->taxTypes($schema, $t['taxonomy']), true)))),
+                'field_groups'      => $groupKeys,
+                'field_group_reasons' => $acfGroupsByType[$type],
+            ];
+        }
+
+        // ------------------------------------------------------------ statuses, members, files
+        $usedStatuses = [];
+        foreach ($stats as $s) {
+            foreach ($s['statuses'] as $status => $n) {
+                $usedStatuses[$status] = true;
+            }
+        }
+        $statuses = [];
+        foreach (array_keys($usedStatuses) as $status) {
+            $statuses[$status] = self::STATUS_DEFAULTS[$status] ?? 'closed';
+        }
+        ksort($statuses);
+
+        $uploadName = 'WordPress uploads';
+        $existingUploads = $this->column("SELECT id, name FROM {pre}upload_prefs WHERE site_id = {$this->siteId}", 'name', 'id');
+        $uploadReuse = $this->ownedId('upload_dir', 'uploads') === null && isset($existingUploads[$uploadName]) ? (int) $existingUploads[$uploadName] : null;
+
+        if ($conflicts) {
+            throw new PlanConflict($conflicts);
+        }
+
+        $notMapped = [];
+        foreach ($stats as $type => $s) {
+            $notMapped[$type] = [
+                'sticky'             => $s['sticky'],
+                'comments_open'      => $s['comments_open'],
+                'template'           => $s['template'],
+                'password_protected' => $s['password'],
+                'seo'                => $s['seo'],
+                'builder_content'    => $s['builder'],
+                'render_errors'      => $s['render_errors'],
+                'meta_other'         => $s['meta_other'],
+            ];
+        }
+
+        $plan = [
+            'corral_plan' => 1,
+            'source'      => [
+                'site'           => $this->bundle->sourceSite(),
+                'name'           => (string) ($manifest['site']['name'] ?? ''),
+                'format_version' => (string) ($manifest['format_version'] ?? ''),
+                'generated_at'   => (string) ($manifest['generated_at'] ?? ''),
+                'timezone'       => (string) ($manifest['site']['timezone'] ?? '+00:00'),
+                'no_pii'         => ! empty($manifest['options']['no_pii']),
+            ],
+            'options' => [
+                'existing' => $this->existing,
+            ],
+            'statuses' => $statuses,
+            'members'  => [
+                'strategy'           => 'match-or-assign',
+                'fallback_member_id' => $this->firstSuperAdmin(),
+                'role_id'            => 5,
+            ],
+            'upload_destination' => [
+                'name'              => $uploadName,
+                'server_path'       => '{base_path}uploads/wp/',
+                'url'               => '{base_url}uploads/wp/',
+                'reuse_existing_id' => $uploadReuse,
+            ],
+            'category_groups'         => $taxonomies,
+            'channels'                => $channels,
+            'field_groups'            => $fieldGroups,
+            'unassigned_field_groups' => $unassigned,
+            'not_mapped'              => $notMapped,
+        ];
+
+        return $plan;
+    }
+
+    // ---------------------------------------------------------------- scanning
+
+    /**
+     * One streaming pass over every entry file.
+     *
+     * @return array<string, array>
+     */
+    private function scanEntries(): array
+    {
+        $out = [];
+        foreach ($this->bundle->contentTypes() as $type) {
+            $s = [
+                'statuses' => [], 'body' => 0, 'excerpt' => 0, 'featured' => 0, 'parent' => 0,
+                'sticky' => 0, 'comments_open' => 0, 'template' => 0, 'password' => 0, 'seo' => 0,
+                'builder' => 0, 'render_errors' => 0, 'meta_other' => [], 'field_names' => [],
+            ];
+            $cursor = $this->bundle->cursor("content/{$type}.ndjson");
+            while (($e = $cursor->next()) !== null) {
+                $s['statuses'][$e['status']] = ($s['statuses'][$e['status']] ?? 0) + 1;
+                $s['body'] += ($e['content']['raw'] ?? '') !== '' ? 1 : 0;
+                $s['excerpt'] += ($e['excerpt'] ?? '') !== '' ? 1 : 0;
+                $s['featured'] += ! empty($e['featured_media']) ? 1 : 0;
+                $s['parent'] += ! empty($e['parent']) ? 1 : 0;
+                $s['sticky'] += ! empty($e['sticky']) ? 1 : 0;
+                $s['comments_open'] += ($e['comment_status'] ?? '') === 'open' ? 1 : 0;
+                $s['template'] += ! in_array($e['template'] ?? null, [null, '', 'default'], true) ? 1 : 0;
+                $s['password'] += ! empty($e['password_protected']) ? 1 : 0;
+                $s['seo'] += ! empty($e['seo']) ? 1 : 0;
+                $s['builder'] += str_starts_with((string) ($e['content']['format'] ?? ''), 'builder:') ? 1 : 0;
+                $s['render_errors'] += ! empty($e['content']['render_error']) ? 1 : 0;
+                foreach (array_keys((array) ($e['meta_other'] ?? [])) as $key) {
+                    $s['meta_other'][$key] = ($s['meta_other'][$key] ?? 0) + 1;
+                }
+                foreach ((array) ($e['fields'] ?? []) as $name => $v) {
+                    if (($v['value'] ?? null) !== null) {
+                        $s['field_names'][$name] = true;
+                    }
+                }
+            }
+            ksort($s['statuses']);
+            ksort($s['meta_other']);
+            $out[$type] = $s;
+        }
+
+        return $out;
+    }
+
+    private function termCounts(): array
+    {
+        $counts = [];
+        $cursor = $this->bundle->cursor('terms.ndjson');
+        while (($t = $cursor->next()) !== null) {
+            $counts[$t['taxonomy']] = ($counts[$t['taxonomy']] ?? 0) + 1;
+        }
+
+        return $counts;
+    }
+
+    private function taxTypes(array $schema, string $taxonomy): array
+    {
+        foreach ((array) $schema['taxonomies'] as $t) {
+            if ($t['name'] === $taxonomy) {
+                return (array) $t['object_types'];
+            }
+        }
+
+        return [];
+    }
+
+    // ---------------------------------------------------------------- names
+
+    private function loadExisting(): void
+    {
+        $owned = [];
+        foreach ($this->identityRows('field') as $row) {
+            $owned[(int) $row['ee_id']] = true;
+        }
+        $rows = ee()->db->select('field_id, field_name')->where('site_id', $this->siteId)->or_where('site_id', 0)->get('channel_fields')->result_array();
+        foreach ($rows as $row) {
+            if (! isset($owned[(int) $row['field_id']])) {
+                $this->foreignFields[$row['field_name']] = true;
+            }
+        }
+        foreach ((array) ee()->config->loadFile('reserved_field_names') as $word) {
+            $this->reserved[strtolower((string) $word)] = true;
+        }
+    }
+
+    /**
+     * A unique EE field short name for a hint: not used by a field Corral doesn't own, not
+     * reserved, not allocated earlier in this plan.
+     */
+    private function allocate(string $hint): string
+    {
+        $base = FieldTypeMap::shortName($hint);
+        $candidate = $base;
+        for ($i = 2; isset($this->foreignFields[$candidate]) || isset($this->reserved[$candidate]) || isset($this->allocated[$candidate]); $i++) {
+            $candidate = FieldTypeMap::shortName($base . '_' . $i);
+        }
+        $this->allocated[$candidate] = true;
+
+        return $candidate;
+    }
+
+    private function groupShortName(string $hint): string
+    {
+        return FieldTypeMap::shortName($hint);
+    }
+
+    private function coreSpec(string $groupKey, string $hint, string $label, string $type, array $source, array $settings = []): array
+    {
+        $spec = [
+            'name'     => $this->allocate($hint),
+            'label'    => $label,
+            'type'     => $type,
+            'acf_type' => null,
+            'acf_key'  => null,
+            'source'   => $source,
+            'required' => false,
+            'instructions' => '',
+            'settings' => $settings,
+            'fallback' => null,
+        ];
+
+        return $this->keyed($spec, $groupKey);
+    }
+
+    /**
+     * Give a spec (and its layouts' fields) the stable key the identity map uses.
+     */
+    private function keyed(array $spec, string $groupKey): array
+    {
+        $src = $spec['source'];
+        $spec = ['key' => $groupKey . '/' . (isset($src['core']) ? $src['core'] : implode('.', $src['path']) . (isset($src['part']) ? '#' . $src['part'] : ''))] + $spec;
+        foreach ($spec['layouts'] ?? [] as $i => $layout) {
+            foreach ($layout['fields'] as $j => $field) {
+                $spec['layouts'][$i]['fields'][$j] = $this->keyed($field, $spec['key'] . '/' . $layout['name']);
+            }
+        }
+
+        return $spec;
+    }
+
+    // ---------------------------------------------------------------- db helpers
+
+    private function ownedId(string $kind, string $sourceId): ?int
+    {
+        return (new IdentityMap($this->bundle->sourceSite()))->eeId($kind, $sourceId);
+    }
+
+    private function identityRows(string $kind): array
+    {
+        return ee()->db->where('source_site', $this->bundle->sourceSite())->where('kind', $kind)->get(CORRAL_TABLE_PREFIX . 'ids')->result_array();
+    }
+
+    private function column(string $sql, string $key, string $value): array
+    {
+        $out = [];
+        foreach (ee()->db->query(str_replace('{pre}', ee()->db->dbprefix, $sql))->result_array() as $row) {
+            $out[$row[$key]] = $row[$value];
+        }
+
+        return $out;
+    }
+
+    private function firstSuperAdmin(): int
+    {
+        $row = ee()->db->select('member_id')->where('role_id', 1)->order_by('member_id')->limit(1)->get('members')->row();
+
+        return $row ? (int) $row->member_id : 1;
+    }
+}

@@ -4,6 +4,9 @@ namespace BisonDigital\Corral\Commands;
 
 use BisonDigital\Corral\Bundle\BundleInvalid;
 use BisonDigital\Corral\Bundle\BundleReader;
+use BisonDigital\Corral\Plan\Plan;
+use BisonDigital\Corral\Plan\PlanConflict;
+use BisonDigital\Corral\Plan\Planner;
 use ExpressionEngine\Cli\Cli;
 
 /**
@@ -39,5 +42,25 @@ class CommandPlan extends Cli
         }
 
         Output::bundleSummary($this, $bundle);
+
+        try {
+            $plan = new Plan((new Planner($bundle, (string) $this->option('--existing', 'reuse')))->build());
+            $plan->validate();
+        } catch (PlanConflict $e) {
+            $this->error('Cannot plan this import:');
+            foreach ($e->problems() as $problem) {
+                $this->write('  - ' . $problem);
+            }
+            exit(3);
+        }
+
+        $target = (string) $this->option('--plan', Plan::defaultPath($bundle->source()));
+        $plan->save($target);
+
+        $this->write('');
+        Output::planSummary($this, $plan);
+        $this->write('');
+        $this->info('Plan written to ' . $target);
+        $this->write('Review or edit it, then run: php system/ee/eecli.php corral:import ' . $path . ' --plan=' . $target . ' --media-from=<wp-uploads-dir>');
     }
 }
