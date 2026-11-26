@@ -1,0 +1,137 @@
+<?php
+
+namespace BisonDigital\Corral\Import;
+
+/**
+ * Removes everything Corral created for one source site, newest kinds first, using the
+ * identity map. Objects Corral only reused (created_by_corral = 0: matched members,
+ * existing statuses, a reused channel…) are never deleted.
+ */
+final class Undo
+{
+    /** Kinds in deletion order, with the EE model and primary key. */
+    private const ORDER = [
+        'entry'       => ['ChannelEntry', 'entry_id'],
+        'media'       => ['File', 'file_id'],
+        'term'        => ['Category', 'cat_id'],
+        'user'        => ['Member', 'member_id'],
+        'field'       => ['ChannelField', 'field_id'],
+        'field_group' => ['ChannelFieldGroup', 'group_id'],
+        'post_type'   => ['Channel', 'channel_id'],
+        'taxonomy'    => ['CategoryGroup', 'group_id'],
+        'status'      => ['Status', 'status_id'],
+        'upload_dir'  => ['UploadDestination', 'id'],
+    ];
+
+    private IdentityMap $map;
+
+    public function __construct(IdentityMap $map)
+    {
+        $this->map = $map;
+    }
+
+    /**
+     * @return array<string, array{delete: int, keep: int}> per kind
+     */
+    public function summary(): array
+    {
+        $out = [];
+        foreach ($this->map->rows() as $row) {
+            $k = $row['kind'];
+            $out[$k] = $out[$k] ?? ['delete' => 0, 'keep' => 0];
+            $out[$k][$row['created_by_corral'] ? 'delete' : 'keep']++;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param callable(string): void $log
+     * @return array<string, int> deleted per kind
+     */
+    public function run(callable $log): array
+    {
+        $deleted = [];
+        $rows = $this->map->rows();
+        $byKind = [];
+        foreach ($rows as $row) {
+            $byKind[$row['kind']][] = $row;
+        }
+
+        foreach (self::ORDER as $kind => [$model, $pk]) {
+            $ids = [];
+            foreach ($byKind[$kind] ?? [] as $row) {
+                if ($row['created_by_corral'] && $row['ee_id'] > 0) {
+                    $ids[] = $row['ee_id'];
+                }
+            }
+            if ($kind === 'field') {
+                // Fluid fields first: they reference the fields inside their layouts.
+                usort($ids, fn ($a, $b) => (int) $this->isFluid($b) <=> (int) $this->isFluid($a));
+            }
+            foreach (array_chunk($ids, 200) as $chunk) {
+                unset(ee()->db->data_cache['table_names']); // Field deletes are DDL (Shepherd, 5a).
+                $objects = ee('Model')->get($model, $chunk)->all();
+                if ($kind === 'media') {
+                    foreach ($objects as $file) {
+                        $this->deleteFileOnDisk($file);
+                    }
+                }
+                foreach ($objects as $object) {
+                    $object->delete();
+                }
+                unset(ee()->db->data_cache['table_names']);
+                $deleted[$kind] = ($deleted[$kind] ?? 0) + count($objects);
+            }
+            if (! empty($deleted[$kind])) {
+                $log(sprintf('Deleted %d %s', $deleted[$kind], $kind));
+            }
+            if ($kind === 'upload_dir') {
+                foreach ($byKind[$kind] ?? [] as $row) {
+                    if ($row['created_by_corral'] && ! empty($row['meta']['path'])) {
+                        $this->removeEmptyDirs($row['meta']['path']);
+                    }
+                }
+            }
+        }
+
+        $this->map->forgetAll();
+        ee()->db->where('source_site', $this->map->site())->delete(CORRAL_TABLE_PREFIX . 'jobs');
+
+        return $deleted;
+    }
+
+    private function isFluid(int $fieldId): bool
+    {
+        return ee()->db->where('field_id', $fieldId)->where('field_type', 'fluid_field')->count_all_results('channel_fields') > 0;
+    }
+
+    private function deleteFileOnDisk($file): void
+    {
+        try {
+            $path = $file->getAbsolutePath();
+            if (is_string($path) && is_file($path)) {
+                @unlink($path);
+            }
+        } catch (\Throwable $e) {
+            // The model delete below still removes the record.
+        }
+    }
+
+    /** Remove the import directory tree if only empty folders (and EE thumbnails) remain. */
+    private function removeEmptyDirs(string $dir): void
+    {
+        if (! is_dir($dir)) {
+            return;
+        }
+        $items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($items as $item) {
+            if ($item->isDir()) {
+                @rmdir($item->getPathname());
+            } elseif (str_contains($item->getPathname(), '/_thumbs/') || $item->getFilename() === 'index.html') {
+                @unlink($item->getPathname());
+            }
+        }
+        @rmdir($dir);
+    }
+}
