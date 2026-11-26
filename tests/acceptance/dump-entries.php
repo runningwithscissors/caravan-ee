@@ -16,12 +16,14 @@ foreach ($q("SELECT kind, source_id, ee_id FROM exp_corral_ids WHERE kind IN ('e
     $wpOf[$r['kind']][(int) $r['ee_id']] = $r['source_id'];
 }
 $files = array_column($q('SELECT file_id, file_name FROM exp_files'), 'file_name', 'file_id');
+// File tags (whole values, and tags embedded in HTML) become file names: EE file IDs differ
+// between two imports.
 $norm = function ($v) use ($files) {
-    if (is_string($v) && preg_match('/^\{file:(\d+):url\}$/', $v, $m)) {
-        return 'file:' . ($files[$m[1]] ?? 'missing');
+    if (! is_string($v)) {
+        return $v;
     }
 
-    return $v;
+    return preg_replace_callback('/\{file:(\d+):url\}/', fn ($m) => 'file:' . ($files[$m[1]] ?? 'missing'), $v);
 };
 
 $fields = $q('SELECT field_id, field_name, field_type FROM exp_channel_fields');

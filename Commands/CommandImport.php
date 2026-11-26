@@ -56,6 +56,18 @@ class CommandImport extends Cli
             $this->error('No --media-from: files will not be imported, and file fields will stay empty.');
         }
 
+        if ($this->option('--dry-run', false)) {
+            $report = (new \BisonDigital\Corral\Import\DryRun($bundle, $plan, $mediaFrom === null ? null : (string) $mediaFrom))->run();
+            $this->info('Dry run: nothing was written.');
+            foreach ($report->toArray()['counts'] as $phase => $counts) {
+                $this->write(sprintf('  %-12s %s', $phase, json_encode($counts)));
+            }
+            foreach ($report->notes() as $topic => $items) {
+                $this->write(sprintf('  %s: %d (%s)', $topic, array_sum($items), implode(', ', array_slice(array_keys($items), 0, 4)) . (count($items) > 4 ? ', …' : '')));
+            }
+            exit(0);
+        }
+
         $holder = (new \BisonDigital\Corral\Import\Lock())->holder();
         if ($holder !== null) {
             $this->fail("Another Corral import or undo is running (database connection {$holder}). Wait for it to finish.");

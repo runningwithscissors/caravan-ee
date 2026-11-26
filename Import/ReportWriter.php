@@ -3,10 +3,18 @@
 namespace BisonDigital\Corral\Import;
 
 /**
- * Writes report.json into the job directory (report.md and redirects.csv: step 7).
+ * Writes the run's report into the job directory:
+ *
+ *   report.json    everything, machine-readable
+ *   report.md      the same for people: counts, fallbacks, unresolved references, media
+ *                  problems, entries needing attention, unmapped data, links left in content
+ *   redirects.csv  old_url,channel,url_title,entry_id: every entry permalink and every
+ *                  old slug, for redirects and routing
  */
 final class ReportWriter
 {
+    private const EXAMPLES = 20;
+
     private Context $ctx;
 
     public function __construct(Context $ctx)
@@ -16,6 +24,130 @@ final class ReportWriter
 
     public function write(string $dir): void
     {
-        file_put_contents($dir . '/report.json', json_encode($this->ctx->report->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+        $redirects = $this->redirects($dir . '/redirects.csv');
+        $data = $this->ctx->report->toArray();
+        $data['redirects'] = $redirects;
+        $data['not_mapped'] = $this->ctx->plan->get('not_mapped', []);
+        $data['source'] = $this->ctx->plan->get('source', []);
+
+        file_put_contents($dir . '/report.json', json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+        file_put_contents($dir . '/report.md', $this->markdown($data));
+    }
+
+    private function markdown(array $data): string
+    {
+        $src = $data['source'];
+        $md = '# ' . CORRAL_NAME . " import report\n\n";
+        $md .= sprintf("Source: %s (%s), Caravan format %s, exported %s.\n\n", $src['name'] ?? '?', $src['site'] ?? '?', $src['format_version'] ?? '?', $src['generated_at'] ?? '?');
+
+        $md .= "## Counts\n\n| Phase | Result | Count |\n|---|---|---:|\n";
+        foreach ($data['counts'] as $phase => $counts) {
+            foreach ($counts as $what => $n) {
+                $md .= "| {$phase} | {$what} | {$n} |\n";
+            }
+        }
+        $md .= sprintf("| redirects | rows in redirects.csv | %d |\n\n", $data['redirects']);
+
+        $notes = $data['notes'];
+        $sections = [
+            'fallbacks'                                     => ['Fields imported with a fallback', 'These WordPress fields have no exact EE equivalent; values were kept in the form described.'],
+            'unresolved references'                         => ['Unresolved references', 'IDs that point at something not in the bundle (or not imported). They were left empty, never guessed.'],
+            'missing media'                                 => ['Media files not found', 'Not present under --media-from. References to them are empty.'],
+            'media checksum mismatch (imported anyway)'     => ['Media files whose checksum differs from the bundle', 'Imported anyway; the copy under --media-from may be newer or damaged.'],
+            'media URLs left unchanged (file not imported)' => ['Media URLs left in content', 'URLs under the WordPress uploads path whose file was not imported.'],
+            'entries'                                       => ['Entries needing attention', null],
+            'flexible content rows skipped (layout not in the plan)' => ['Flexible content rows skipped', null],
+            'members'                                       => ['Members', null],
+            'not imported'                                  => ['Not imported', null],
+            'term meta not imported'                        => ['Term meta not imported (per taxonomy)', null],
+            'unmapped meta keys'                            => ['Other post meta not mapped (entries per key)', 'Map a key to a field in the plan (meta_other) to import it.'],
+            'WordPress links left in content'               => ['Links to WordPress pages left in content', 'These still point at the old site. Redirect them with redirects.csv, or rewrite them once the EE URLs are final.'],
+        ];
+        foreach ($sections as $topic => [$title, $intro]) {
+            if (empty($notes[$topic])) {
+                continue;
+            }
+            $md .= $this->section($title, $intro, $notes[$topic]);
+            unset($notes[$topic]);
+        }
+        foreach ($notes as $topic => $items) {
+            $md .= $this->section(ucfirst($topic), null, $items);
+        }
+
+        $md .= "## In the bundle but not imported by this release\n\n";
+        $labels = [
+            'seo'                => 'with SEO values (a later release imports them into MetaCraft)',
+            'sticky'             => 'sticky',
+            'comments_open'      => 'with comments open',
+            'template'           => 'with a custom template',
+            'password_protected' => 'password-protected',
+            'builder_content'    => 'built with a page builder (imported as rendered HTML)',
+            'render_errors'      => 'that WordPress could not render',
+        ];
+        foreach ($data['not_mapped'] as $type => $n) {
+            $bits = [];
+            foreach ($labels as $key => $label) {
+                if (! empty($n[$key])) {
+                    $bits[] = "{$n[$key]} {$label}";
+                }
+            }
+            if ($bits) {
+                $md .= "- **{$type}**: " . implode('; ', $bits) . "\n";
+            }
+        }
+
+        return $md . "\n";
+    }
+
+    private function section(string $title, ?string $intro, array $items): string
+    {
+        arsort($items);
+        $md = "## {$title}\n\n" . ($intro ? $intro . "\n\n" : '');
+        $md .= sprintf("%d distinct, %d occurrences.\n\n", count($items), array_sum($items));
+        foreach (array_slice($items, 0, self::EXAMPLES, true) as $item => $n) {
+            $md .= "- {$item}" . ($n > 1 ? " ({$n})" : '') . "\n";
+        }
+        if (count($items) > self::EXAMPLES) {
+            $md .= sprintf("- … and %d more (see report.json)\n", count($items) - self::EXAMPLES);
+        }
+
+        return $md . "\n";
+    }
+
+    /**
+     * One row per entry permalink, plus one per old slug (the permalink with the slug
+     * swapped), mapped to the entry's channel and URL title in EE.
+     *
+     * @return int rows written
+     */
+    private function redirects(string $path): int
+    {
+        $fh = fopen($path, 'wb');
+        fputcsv($fh, ['old_url', 'channel', 'url_title', 'entry_id']);
+        $rows = 0;
+        foreach ($this->ctx->plan->channels() as $channel) {
+            $cursor = $this->ctx->bundle->cursor('content/' . $channel['post_type'] . '.ndjson');
+            while (($e = $cursor->next()) !== null) {
+                $entryId = $this->ctx->map->eeId('entry', (string) $e['id']);
+                if (! $entryId || empty($e['permalink'])) {
+                    continue;
+                }
+                $urlTitle = (string) ee()->db->select('url_title')->where('entry_id', $entryId)->get('channel_titles')->row('url_title');
+                $urls = [$e['permalink']];
+                foreach ((array) ($e['old_slugs'] ?? []) as $old) {
+                    if ($e['slug'] !== '' && preg_match('#/' . preg_quote($e['slug'], '#') . '/?$#', $e['permalink'])) {
+                        $urls[] = preg_replace('#/' . preg_quote($e['slug'], '#') . '(/?)$#', '/' . $old . '$1', $e['permalink']);
+                    }
+                }
+                foreach (array_unique($urls) as $url) {
+                    fputcsv($fh, [$url, $channel['name'], $urlTitle, $entryId]);
+                    $rows++;
+                }
+            }
+            $cursor->close();
+        }
+        fclose($fh);
+
+        return $rows;
     }
 }

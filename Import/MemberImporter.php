@@ -91,6 +91,9 @@ final class MemberImporter
             }
             throw new \RuntimeException("Cannot create a member for WordPress user {$id}: " . implode('; ', $errors));
         }
+        if (! isset(ee()->auth)) {
+            ee()->load->library('auth'); // not loaded under the CLI
+        }
         $hashed = ee()->auth->hash_password($plain);
         $member->password = $hashed['password'];
         $member->salt = $hashed['salt'];

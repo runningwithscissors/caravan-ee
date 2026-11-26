@@ -9,7 +9,8 @@ namespace BisonDigital\Corral\Import;
  * RTE editor both call File_field::parse_string), so content keeps working when the site
  * moves from staging to production.
  *
- * Every URL under the source site's uploads path (src, href, poster, data-src…) that
+ * Every URL under the source site's uploads path (src, href, poster, data-src…, and
+ * url(…) inside style attributes, as Cover blocks use) that
  * belongs to an imported file is pointed at the EE file, including WordPress's generated
  * variants (`photo-300x200.jpg`, `photo-scaled.jpg`, `photo-rotated.jpg`), which map to the
  * original. srcset/sizes attributes that list WordPress-generated sizes are dropped: EE
@@ -64,6 +65,18 @@ final class ContentRewriter
                     $this->ctx->report->note('media URLs left unchanged (file not imported)', $this->relative($url));
                 } elseif ($attr === 'href' && $this->isPermalink($url)) {
                     $this->ctx->report->note('WordPress links left in content', $this->absolute($url));
+                }
+            }
+            // Cover blocks and builders put images in style="background-image:url(…)".
+            if ($node->hasAttribute('style') && preg_match_all('/url\(\s*([\'"]?)(.*?)\1\s*\)/i', $node->getAttribute('style'), $m)) {
+                foreach ($m[2] as $url) {
+                    $new = $this->map($url);
+                    if ($new !== null) {
+                        $replace[$url] = $new;
+                        $this->ctx->report->count('content', 'media URLs rewritten');
+                    } elseif ($this->isUpload($url)) {
+                        $this->ctx->report->note('media URLs left unchanged (file not imported)', $this->relative($url));
+                    }
                 }
             }
             if ($node->hasAttribute('srcset')) {

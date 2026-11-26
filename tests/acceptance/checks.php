@@ -1,0 +1,137 @@
+<?php
+/**
+ * Acceptance helpers, one subcommand each, so the shell script never has to pass quoted
+ * PHP through `ddev exec`. Runs inside the web container.
+ *
+ *   php checks.php checksums
+ *   php checks.php variants <bundle.zip> <dir>        tamper / v2 / v11 copies
+ *   php checks.php plan-summary <plan.json>
+ *   php checks.php sha <bundle.zip> <uploads dir>
+ *   php checks.php content <dump.json>
+ *   php checks.php redirects-expected <bundle.zip>
+ *   php checks.php plan-members <plan.json> <strategy>
+ *   php checks.php same <a> <b>
+ *   php checks.php table-exists <table>
+ */
+
+[$cmd, $a, $b] = array_pad(array_slice($argv, 1), 3, null);
+$db = fn () => new mysqli('db', 'db', 'db', 'db');
+$unzip = function (string $zip, string $file): string {
+    $z = new ZipArchive();
+    $z->open($zip);
+    $s = (string) $z->getFromName($file);
+    $z->close();
+
+    return $s;
+};
+
+switch ($cmd) {
+    case 'checksums':
+        $m = $db();
+        // Logs and caches EE (and the Structure add-on on this site, which records a history
+        // row for every entry deletion) keep for themselves: not imported content.
+        $skip = '/^exp_(corral_|sessions|security_hashes|cp_log|throttle|remember_me|online_users|developer_log|update_log|captcha|email_console_cache|structure_nav_history)/';
+        $t = array_filter(array_column($m->query('SHOW TABLES')->fetch_all(), 0), fn ($x) => ! preg_match($skip, $x));
+        foreach ($m->query('CHECKSUM TABLE ' . implode(',', $t))->fetch_all() as $r) {
+            echo $r[0], ' ', $r[1], "\n";
+        }
+        break;
+
+    case 'variants':
+        foreach (['tamper', 'v2', 'v11'] as $v) {
+            @mkdir("$b/$v", 0777, true);
+            $z = new ZipArchive();
+            $z->open($a);
+            $z->extractTo("$b/$v");
+            $z->close();
+        }
+        file_put_contents("$b/tamper/content/post.ndjson", 'x', FILE_APPEND);
+        $m = json_decode(file_get_contents("$b/v2/manifest.json"), true);
+        $m['format_version'] = '2.0';
+        file_put_contents("$b/v2/manifest.json", json_encode($m));
+        $m = json_decode(file_get_contents("$b/v11/manifest.json"), true);
+        $m['format_version'] = '1.1';
+        $m['added_in_1_1'] = true;
+        foreach (array_keys($m['files']) as $f) {
+            if (! str_ends_with($f, '.ndjson')) {
+                continue;
+            }
+            $out = '';
+            foreach (file("$b/v11/$f") as $l) {
+                $r = json_decode($l, true);
+                $r['added_in_1_1'] = ['unknown' => true];
+                $out .= json_encode($r, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+            }
+            file_put_contents("$b/v11/$f", $out);
+            $m['files'][$f] = 'sha256:' . hash_file('sha256', "$b/v11/$f");
+        }
+        file_put_contents("$b/v11/manifest.json", json_encode($m));
+        echo "ok\n";
+        break;
+
+    case 'plan-summary':
+        $p = json_decode(file_get_contents($a), true);
+        $g = current(array_filter($p['field_groups'], fn ($g) => $g['key'] === 'group_caravan_fixture'));
+        $acf = array_unique(array_map(fn ($f) => explode('.', explode('#', explode('/', $f['key'])[1])[0])[0], $g['fields']));
+        printf(
+            "channels=%s cat_groups=%s acf_groups=%d unassigned=%d fixture_acf_fields=%d\n",
+            implode(',', array_column($p['channels'], 'name')),
+            implode(',', array_column($p['category_groups'], 'taxonomy')),
+            count(array_filter($p['field_groups'], fn ($g) => $g['origin'] === 'acf')),
+            count($p['unassigned_field_groups']),
+            count($acf)
+        );
+        break;
+
+    case 'sha':
+        $ok = $bad = 0;
+        foreach (explode("\n", trim($unzip($a, 'media.ndjson'))) as $l) {
+            $m = json_decode($l, true);
+            $p = rtrim($b, '/') . '/' . $m['relative_path'];
+            (is_file($p) && hash_file('sha256', $p) === $m['sha256']) ? $ok++ : $bad++;
+        }
+        echo "$ok ok, $bad bad\n";
+        break;
+
+    case 'content':
+        $d = json_decode(file_get_contents($a), true);
+        $n = $tags = 0;
+        foreach ($d as $e) {
+            foreach ($e['fields'] as $f => $v) {
+                if (is_string($v) && (str_ends_with($f, '_body') || $f === 'body')) {
+                    $n += substr_count($v, '/wp-content/uploads/');
+                    $tags += preg_match_all('/\{file:\d+:url\}/', $v);
+                }
+            }
+        }
+        echo "$n upload URLs left, $tags file tags\n";
+        break;
+
+    case 'redirects-expected':
+        $n = 0;
+        foreach (['page', 'post', 'service'] as $t) {
+            foreach (explode("\n", trim($unzip($a, "content/$t.ndjson"))) as $l) {
+                $e = json_decode($l, true);
+                if ($e['permalink']) {
+                    $n += 1 + count($e['old_slugs']);
+                }
+            }
+        }
+        echo $n, "\n";
+        break;
+
+    case 'plan-members':
+        $p = json_decode(file_get_contents($a), true);
+        $p['members']['strategy'] = $b;
+        file_put_contents($a, json_encode($p, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        echo "ok\n";
+        break;
+
+    case 'same':
+        echo (is_file($a) && is_file($b) && md5_file($a) === md5_file($b)) ? "identical\n" : "different\n";
+        break;
+
+    case 'table-exists':
+        echo $db()->query("SHOW TABLES LIKE '" . addslashes($a) . "'")->num_rows ? "yes\n" : "no\n";
+        break;
+}

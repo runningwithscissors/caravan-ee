@@ -55,7 +55,8 @@ final class Runner
         foreach ($ctx->report->toArray()['counts'] as $phase => $counts) {
             $cli->write(sprintf('  %-12s %s', $phase, json_encode($counts)));
         }
-        $cli->write('Report: ' . $job->dir() . '/report.json');
+        $cli->write('Report:    ' . $job->dir() . '/report.md (and report.json)');
+        $cli->write('Redirects: ' . $job->dir() . '/redirects.csv');
     }
 
     public static function openBundle(Cli $cli, string $path): BundleReader
