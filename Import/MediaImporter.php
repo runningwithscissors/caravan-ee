@@ -82,7 +82,11 @@ final class MediaImporter
         }
 
         $file->model_type = 'File';
-        $file->title = mb_substr((string) ($media['title'] !== '' ? $media['title'] : $name), 0, 255);
+        // EE 7.5 files have no alt column: EE's own templates and the control panel use the file's
+        // title as its alt text (file field stub: alt="{title}"). WordPress alt text goes there;
+        // files without it keep their WordPress title.
+        $alt = trim((string) ($media['alt'] ?? ''));
+        $file->title = mb_substr($alt !== '' ? $alt : (string) ($media['title'] !== '' ? $media['title'] : $name), 0, 255);
         $file->description = (string) ($media['caption'] !== '' ? $media['caption'] : $media['description']);
         $file->mime_type = (string) ($media['mime_type'] ?? 'application/octet-stream');
         $file->file_size = (int) (filesize($target) ?: 0);
@@ -96,8 +100,8 @@ final class MediaImporter
 
         $this->ctx->map->record('media', $id, 'file', (int) $file->file_id, true, ['path' => $relative]);
         $this->ctx->report->count('media', $created ? 'created' : 'updated');
-        if (($media['alt'] ?? '') !== '') {
-            $this->ctx->report->note('not imported', 'image alt text (EE 7.5 files have no alt field)');
+        if ($alt !== '') {
+            $this->ctx->report->count('media', 'alt text kept as the file title (what EE uses for alt)');
         }
     }
 
