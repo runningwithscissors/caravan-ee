@@ -34,6 +34,9 @@ final class Handlers
             case 'media':
                 $h = [new MediaImporter($this->ctx), 'import'];
                 break;
+            case 'comments':
+                $h = [new CommentImporter($this->ctx), 'import'];
+                break;
             default:
                 [$kind, $type] = explode(':', $phase, 2) + [1 => ''];
                 if ($kind === 'entries') {

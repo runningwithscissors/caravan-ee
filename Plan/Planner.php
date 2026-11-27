@@ -382,6 +382,7 @@ final class Planner
                 'form_entries'    => array_sum(array_column($stats, 'forms')),
                 'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove".',
             ],
+        ] + $this->commentsPlan() + [
             'password_protected'      => [
                 'status' => 'closed',
                 'note'   => 'Entries password-protected in WordPress. EE has no per-entry password: "closed" keeps them off the site, "open" publishes them. Private and draft entries keep their own status.',
@@ -487,6 +488,28 @@ final class Planner
         }
 
         return [];
+    }
+
+    /**
+     * plan.comments, only for bundles that carry comments (format 1.1): a 1.0 bundle's plan
+     * stays exactly as it was.
+     */
+    private function commentsPlan(): array
+    {
+        if (! $this->bundle->hasFile('comments.ndjson')) {
+            return [];
+        }
+        $n = $this->bundle->count('comments');
+        $available = \BisonDigital\Caravan\Import\CommentImporter::available();
+
+        return ['comments' => [
+            'import'   => $n > 0 && $available,
+            'entries'  => $n,
+            'statuses' => ['approved' => 'o', 'pending' => 'p', 'spam' => null, 'trash' => null],
+            'types'    => ['comment', 'pingback', 'trackback'],
+            'note'     => ! $available ? 'The Comment module is not installed, so comments are not imported.'
+                : 'Comments go into EE\'s Comment module: statuses map WordPress → EE (o open, p pending, c closed, s spam; null skips). EE comments are flat: replies become comments on the same entry.',
+        ]];
     }
 
     // ---------------------------------------------------------------- names

@@ -12,6 +12,7 @@ final class Undo
     /** Kinds in deletion order, with the EE model and primary key. */
     private const ORDER = [
         'redirect'    => [null, 'id'],
+        'comment'     => ['Comment', 'comment_id'], // through the model: EE recounts the entries' comments
         'entry'       => ['ChannelEntry', 'entry_id'],
         'media'       => ['File', 'file_id'],
         'media_dir'   => ['Directory', 'file_id'],

@@ -273,6 +273,13 @@ final class Plan
                 $problems[] = "seo.fallbacks: unknown source \"{$source}\" (known: " . implode(', ', array_keys(\BisonDigital\Caravan\Import\SeoImporter::FALLBACKS)) . ')';
             }
         }
+        if (isset($this->data['comments'])) {
+            foreach ((array) ($this->data['comments']['statuses'] ?? []) as $wp => $ee) {
+                if ($ee !== null && ! in_array($ee, ['o', 'p', 'c', 's'], true)) {
+                    $problems[] = "comments.statuses.{$wp} must be o, p, c, s or null (skip)";
+                }
+            }
+        }
         $pp = (string) ($this->data['password_protected']['status'] ?? 'closed');
         if (! in_array($pp, array_merge(['open', 'closed'], array_values((array) ($this->data['statuses'] ?? []))), true)) {
             $problems[] = "password_protected.status \"{$pp}\" must be open, closed or a status the plan maps to";
