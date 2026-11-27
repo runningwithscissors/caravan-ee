@@ -59,6 +59,8 @@ final class Undo
             $byKind[$row['kind']][] = $row;
         }
 
+        $this->metacraftBefore($byKind, $log);
+
         foreach (self::ORDER as $kind => [$model, $pk]) {
             $ids = [];
             foreach ($byKind[$kind] ?? [] as $row) {
@@ -81,6 +83,11 @@ final class Undo
                 foreach ($objects as $object) {
                     $object->delete();
                 }
+                if ($kind === 'field') {
+                    foreach ($chunk as $fieldId) {
+                        StructureApplier::forgetFieldColumns((int) $fieldId); // EE never drops it itself
+                    }
+                }
                 unset(ee()->db->data_cache['table_names']);
                 $deleted[$kind] = ($deleted[$kind] ?? 0) + count($objects);
             }
@@ -96,10 +103,61 @@ final class Undo
             }
         }
 
+        $this->metacraftAfter($byKind);
         $this->map->forgetAll();
         ee()->db->where('source_site', $this->map->site())->delete(CORRAL_TABLE_PREFIX . 'jobs');
 
         return $deleted;
+    }
+
+    /**
+     * MetaCraft keeps per-entry SEO rows that its entry-delete hook does not remove, and
+     * channel settings that nothing removes when a channel is deleted. Remove both for what
+     * Corral created, through MetaCraft's own services where it has them.
+     */
+    private function metacraftBefore(array $byKind, callable $log): void
+    {
+        if (! MetaCraft::installed()) {
+            return;
+        }
+        $entryIds = [];
+        foreach ($byKind['entry'] ?? [] as $row) {
+            if ($row['created_by_corral'] && $row['ee_id'] > 0) {
+                $entryIds[] = $row['ee_id'];
+            }
+        }
+        if ($entryIds) {
+            ee('metacraft:MetadataRepository')->delete($entryIds);
+            $log(sprintf('Deleted MetaCraft SEO values of %d entries', count($entryIds)));
+        }
+        $siteId = (int) (ee()->config->item('site_id') ?: 1);
+        foreach ($byKind['seo_channel'] ?? [] as $row) {
+            if ($row['created_by_corral'] && $row['ee_id'] > 0) {
+                $settings = ee('metacraft:SettingsRepository')->channel($row['ee_id'], $siteId);
+                $settings['enabled'] = false;
+                $settings['show_tab'] = false;
+                ee('metacraft:SettingsRepository')->saveChannel($siteId, $row['ee_id'], $settings);
+                ee('metacraft:LayoutManager')->removeTab($row['ee_id']);
+                $log('Disabled MetaCraft on channel #' . $row['ee_id']);
+            }
+        }
+    }
+
+    private function metacraftAfter(array $byKind): void
+    {
+        if (! MetaCraft::installed()) {
+            return;
+        }
+        $deleted = [];
+        foreach ($byKind['post_type'] ?? [] as $row) {
+            if ($row['created_by_corral'] && $row['ee_id'] > 0) {
+                $deleted[] = $row['ee_id'];
+            }
+        }
+        if ($deleted) {
+            // MetaCraft has no API to forget a deleted channel; its settings row would be orphaned.
+            ee()->db->where_in('channel_id', $deleted)->delete('metacraft_channel_settings');
+        }
     }
 
     private function isFluid(int $fieldId): bool

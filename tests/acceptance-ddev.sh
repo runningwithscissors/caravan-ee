@@ -76,6 +76,27 @@ files=$(q "SELECT COUNT(*) FROM exp_files WHERE model_type='File' AND upload_loc
 [[ "$cats" == *"Categories=68"*"Formats=9"*"Service Areas=3"*"Tags=114"* && "$boston" == Northeast ]] && r PASS "categories per taxonomy; Boston's parent is Northeast" "$cats; Boston → $boston" || r FAIL "categories" "$cats boston=$boston"
 [[ "$files" == 37 && "$sha" == "37 ok, 0 bad" ]] && r PASS "37 files registered, every sha256 matches the bundle" "files=$files; $sha" || r FAIL "files" "files=$files $sha"
 
+# 4b. SEO → MetaCraft (when MetaCraft is installed) -------------------------------------------
+if [[ "$(x php $A/tests/acceptance/checks.php table-exists exp_metacraft_entries)" == yes ]]; then
+  seo=$(q "SELECT CONCAT_WS('|', m.title, m.title_exact, m.description, IFNULL(m.canonical_url,'-'), IFNULL(m.robots_index,'-'), (SELECT file_name FROM exp_files f WHERE f.file_id=m.og_image_file_id)) FROM exp_metacraft_entries m JOIN exp_channel_titles t ON t.entry_id=m.entry_id JOIN exp_channels c ON c.channel_id=t.channel_id WHERE c.channel_name='service' AND t.url_title='web-design'")
+  hello=$(q "SELECT m.robots_index FROM exp_metacraft_entries m JOIN exp_channel_titles t ON t.entry_id=m.entry_id JOIN exp_channels c ON c.channel_id=t.channel_id WHERE c.channel_name='post' AND t.url_title='hello-world'")
+  rows=$(q "SELECT COUNT(*) FROM exp_metacraft_entries")
+  enabled=$(q "SELECT COUNT(*) FROM exp_metacraft_channel_settings s JOIN exp_channels c ON c.channel_id=s.channel_id WHERE c.channel_name IN ('page','post','service') AND s.settings LIKE '%\"enabled\":true%' AND s.settings LIKE '%\"show_tab\":true%'")
+  [[ "$seo" == "Web Design Services - My WordPress site|1|Fast, accessible websites designed for growing teams.|-|-|canola2.jpg" && "$hello" == 0 && "$rows" == 85 && "$enabled" == 3 ]] \
+    && r PASS "SEO into MetaCraft: resolved title (exact), description, social image; self-canonical and default robots not written; noindex kept; channels enabled with the tab" "web-design: $seo; hello-world robots_index=$hello; rows=$rows; channels enabled=$enabled" \
+    || r FAIL "SEO into MetaCraft" "web-design: $seo; hello=$hello rows=$rows enabled=$enabled"
+  before=$(q "CHECKSUM TABLE exp_metacraft_entries" | awk '{print $2}')
+  ee corral:import $B --plan=$T/plan.json --only=seo >/dev/null
+  q "UPDATE exp_metacraft_entries m JOIN exp_channel_titles t ON t.entry_id=m.entry_id SET m.title='Edited in EE' WHERE t.url_title='web-design'"
+  ee corral:import $B --plan=$T/plan.json --only=seo >/dev/null
+  kept=$(q "SELECT m.title FROM exp_metacraft_entries m JOIN exp_channel_titles t ON t.entry_id=m.entry_id WHERE t.url_title='web-design'")
+  q "UPDATE exp_metacraft_entries m JOIN exp_channel_titles t ON t.entry_id=m.entry_id SET m.title='Web Design Services - My WordPress site' WHERE t.url_title='web-design'"
+  after=$(q "CHECKSUM TABLE exp_metacraft_entries" | awk '{print $2}')
+  [[ "$kept" == "Edited in EE" && "$before" == "$after" ]] && r PASS "SEO fill-empty: re-import changes nothing, and an edit made in EE survives it" "edited title after re-import: '$kept'" || r FAIL "SEO fill-empty" "kept='$kept' same=$([[ "$before" == "$after" ]] && echo y || echo n)"
+else
+  r INFO "SEO checks skipped" "MetaCraft is not installed"
+fi
+
 # 5. Field spot check ------------------------------------------------------------------------
 spot=$(x php $A/tests/acceptance/spot-check.php)
 fails=$(echo "$spot" | grep -c '^FAIL'); passes=$(echo "$spot" | grep -c '^PASS')

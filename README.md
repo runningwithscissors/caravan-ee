@@ -73,3 +73,11 @@ structure, a full import with field-level spot checks, content rewriting, member
 crash + resume (via `CORRAL_DEBUG_DIE_AFTER_RECORDS`, a constant or environment variable),
 locking, the report, undo, memory (with `import-bundles/big-2000.zip` when present) and
 install/uninstall (Corral's tables are saved first and restored, verified).
+
+## Known issues
+
+- **PHP 8.3.23 (aarch64) segfaults** while resuming an interrupted import of the fixture bundle
+  (exit 139, inside the save of a very large rendered post). The same resume completes every time
+  on PHP 8.2.28 and 8.4.10, and on 8.3.23 with an unlimited stack (`ulimit -s unlimited`), so it is
+  an engine problem, not Corral's or ExpressionEngine's. The DDEV test site runs PHP 8.4. If a
+  production server on 8.3 crashes the same way, update PHP or run the import with a larger stack.

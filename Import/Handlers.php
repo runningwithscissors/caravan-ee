@@ -40,6 +40,8 @@ final class Handlers
                     $h = [new EntryImporter($this->ctx, $type), 'import'];
                 } elseif ($kind === 'references') {
                     $h = [new ReferenceResolver($this->ctx, $type), 'resolve'];
+                } elseif ($kind === 'seo') {
+                    $h = [new SeoImporter($this->ctx, $type), 'import'];
                 } else {
                     throw new \RuntimeException("Unknown phase {$phase}");
                 }

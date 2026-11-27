@@ -4,6 +4,7 @@ namespace BisonDigital\Corral\Plan;
 
 use BisonDigital\Corral\Bundle\BundleReader;
 use BisonDigital\Corral\Import\IdentityMap;
+use BisonDigital\Corral\Import\MetaCraft;
 
 /**
  * Builds the default plan for a bundle: every mapping decision, written down so it can be
@@ -242,6 +243,18 @@ final class Planner
             ];
         }
 
+        $seoEntries = array_sum(array_column($stats, 'seo'));
+        $metacraft = MetaCraft::installed();
+        $seo = [
+            'enabled' => $seoEntries > 0 && $metacraft,
+            'target'  => $metacraft ? 'metacraft' : null,
+            'mode'    => 'fill-empty',
+            'entries' => $seoEntries,
+            'note'    => $seoEntries === 0 ? 'The bundle has no SEO values.'
+                : ($metacraft ? 'Per-entry SEO values go into MetaCraft (fill-empty: existing MetaCraft values are kept).'
+                    : 'MetaCraft is not installed, so SEO values are not imported.'),
+        ];
+
         $plan = [
             'corral_plan' => 1,
             'source'      => [
@@ -271,6 +284,7 @@ final class Planner
             'channels'                => $channels,
             'field_groups'            => $fieldGroups,
             'unassigned_field_groups' => $unassigned,
+            'seo'                     => $seo,
             'not_mapped'              => $notMapped,
         ];
 

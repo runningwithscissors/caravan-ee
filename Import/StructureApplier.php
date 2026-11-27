@@ -248,6 +248,7 @@ final class StructureApplier
         $this->flushTableCache();
 
         $fieldId = (int) $field->field_id;
+        self::forgetFieldColumns($fieldId);
         if (in_array($spec['type'], ['rte', 'textarea'], true)) {
             $this->widenColumn($fieldId);
         }
@@ -390,6 +391,19 @@ final class StructureApplier
             throw new \RuntimeException("Cannot save {$what}: " . implode('; ', $errors));
         }
         $object->save();
+    }
+
+    /**
+     * EE caches each field's data-table column names (FieldModel::getColumnNames(), key
+     * "/{class}/{field_id}", no expiry) and never drops the entry when a field is deleted;
+     * `cache:clear` does not remove it either. Field IDs are reused (after an undo, or a
+     * restored database), so a new field would inherit a deleted field's columns, e.g. a
+     * field_dt_N that its table does not have. Forget the entry whenever Corral creates or
+     * deletes a field.
+     */
+    public static function forgetFieldColumns(int $fieldId): void
+    {
+        ee()->cache->delete('/' . \ExpressionEngine\Model\Channel\ChannelField::class . '/' . $fieldId);
     }
 
     /**

@@ -17,12 +17,12 @@ class CommandImport extends Cli
     public $signature = 'corral:import';
     public $description = 'Imports a Caravan bundle into ExpressionEngine according to its plan. Re-running updates in place; an interrupted run continues with corral:resume.';
     public $summary = 'Import a bundle.';
-    public $usage = 'php eecli.php corral:import <bundle.zip|dir> [--plan=<path>] [--media-from=<dir>] [--batch-size=100] [--only=structure|members|categories|media|entries] [--dry-run] [--slice=<seconds>] [--debug]';
+    public $usage = 'php eecli.php corral:import <bundle.zip|dir> [--plan=<path>] [--media-from=<dir>] [--batch-size=100] [--only=structure|members|categories|media|entries|seo] [--dry-run] [--slice=<seconds>] [--debug]';
     public $commandOptions = [
         'plan:'       => 'Plan file (default: <bundle>.corral-plan.json if it exists, otherwise the default plan).',
         'media-from:' => 'A copy of the WordPress uploads directory, readable from this server.',
         'batch-size:' => 'Records per batch (default 100).',
-        'only:'       => 'Run one phase group: structure, members, categories, media or entries.',
+        'only:'       => 'Run one phase group: structure, members, categories, media, entries or seo.',
         'dry-run'     => 'Validate every record against the plan; write nothing.',
         'slice:'      => 'Run one slice of at most this many seconds, then pause (resume continues).',
         'debug'       => 'Print memory use per batch, and stack traces on failure.',

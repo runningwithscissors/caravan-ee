@@ -117,9 +117,14 @@ final class ImportJob
     {
         $entries = [];
         $refs = [];
+        $seo = [];
+        $seoOn = ! empty($plan->get('seo')['enabled']) && MetaCraft::installed();
         foreach ($plan->channels() as $c) {
             $entries[] = 'entries:' . $c['post_type'];
             $refs[] = 'references:' . $c['post_type'];
+            if ($seoOn) {
+                $seo[] = 'seo:' . $c['post_type'];
+            }
         }
         $groups = [
             'structure'  => ['structure'],
@@ -127,6 +132,7 @@ final class ImportJob
             'categories' => ['categories', 'category_parents'],
             'media'      => $withMedia ? ['media'] : [],
             'entries'    => array_merge($entries, $refs),
+            'seo'        => $seo,
         ];
         if ($only !== null && $only !== '') {
             if (! isset($groups[$only])) {
