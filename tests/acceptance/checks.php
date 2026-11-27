@@ -11,6 +11,10 @@
  *   php checks.php builder-clean <in.html> [builder]   cleaned HTML on stdout
  *   php checks.php inventory <a.html> <b.html>         "same" when text, images, links, embeds match
  *   php checks.php old-links <host>                    distinct hrefs to <host> left in RTE fields
+ *   php checks.php plan-set <plan.json> <dotted.key> <json value>
+ *   php checks.php page-uri <entry_id>                 the entry's Structure URI (site_pages)
+ *   php checks.php structure-vs-menu <bundle.zip> <source:id> <source_site>
+ *                                                       Structure tree vs a menu's pages (order, nesting)
  *   php checks.php plan-title <plan.json> <post_type>=<title>
  *   php checks.php plan-summary <plan.json>
  *   php checks.php sha <bundle.zip> <uploads dir>
@@ -203,6 +207,88 @@ switch ($cmd) {
         echo implode("\n", array_keys($out)), $out ? "\n" : '';
         break;
 
+    case 'page-uri':
+        $row = $db()->query('SELECT site_pages FROM exp_sites WHERE site_id = 1')->fetch_row();
+        $all = unserialize(base64_decode((string) $row[0]));
+        echo $all[1]['uris'][(int) $a] ?? '', "\n";
+        break;
+
+    case 'plan-set':
+        $p = json_decode(file_get_contents($a), true);
+        $ref = &$p;
+        foreach (explode('.', $b) as $k) {
+            $ref = &$ref[$k];
+        }
+        $ref = json_decode($argv[4], true);
+        unset($ref);
+        file_put_contents($a, json_encode($p, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        echo "ok\n";
+        break;
+
+    case 'structure-vs-menu':
+        // Every page item of the menu is a Structure node whose parent is the item's nearest page
+        // ancestor in the menu, and siblings keep the menu's order.
+        [$source, $menuId] = explode(':', $b, 2);
+        $site = $argv[4] ?? '';
+        $m = $db();
+        $z = new ZipArchive();
+        $z->open($a);
+        $menu = null;
+        foreach (array_filter(explode("\n", (string) $z->getFromName('menus.ndjson'))) as $l) {
+            $r = json_decode($l, true);
+            if ($r['source'] === $source && (string) $r['id'] === $menuId) {
+                $menu = $r;
+            }
+        }
+        $z->close();
+        $ee = [];
+        foreach ($m->query("SELECT source_id, ee_id FROM exp_caravan_ids WHERE kind = 'entry' AND source_site = '" . $m->real_escape_string($site) . "'")->fetch_all(MYSQLI_ASSOC) as $r) {
+            $ee[(int) $r['source_id']] = (int) $r['ee_id'];
+        }
+        $nodes = [];
+        foreach ($m->query('SELECT entry_id, parent_id, lft FROM exp_structure')->fetch_all(MYSQLI_ASSOC) as $r) {
+            $nodes[(int) $r['entry_id']] = ['parent' => (int) $r['parent_id'], 'lft' => (int) $r['lft']];
+        }
+        $problems = [];
+        $page = [];
+        $parentOf = [];
+        $siblings = [];
+        $seen = [];
+        foreach ($menu['items'] ?? [] as $i) {
+            $key = (string) $i['id'];
+            $parentOf[$key] = (string) $i['parent'];
+            $page[$key] = $i['kind'] === 'entry' && $i['object_type'] === 'page' ? (int) $i['object_id'] : 0;
+            if (! $page[$key] || isset($seen[$page[$key]])) {
+                continue;
+            }
+            $seen[$page[$key]] = true;
+            $want = 0;
+            for ($p = $parentOf[$key]; $p !== '' && $p !== '0'; $p = $parentOf[$p] ?? '') {
+                if (! empty($page[$p])) {
+                    $want = $ee[$page[$p]] ?? -1;
+                    break;
+                }
+            }
+            $id = $ee[$page[$key]] ?? 0;
+            if (! isset($nodes[$id])) {
+                $problems[] = "page {$page[$key]} not in Structure";
+                continue;
+            }
+            if ($nodes[$id]['parent'] !== $want) {
+                $problems[] = "page {$page[$key]}: parent {$nodes[$id]['parent']}, menu says {$want}";
+            }
+            $siblings[$want][] = $nodes[$id]['lft'];
+        }
+        foreach ($siblings as $parent => $lfts) {
+            $sorted = $lfts;
+            sort($sorted);
+            if ($sorted !== $lfts) {
+                $problems[] = "children of {$parent} are not in menu order";
+            }
+        }
+        echo $problems ? 'PROBLEMS: ' . implode('; ', array_slice($problems, 0, 5)) : sprintf('tree matches %s: %d pages, %d with a parent', $menu['name'] ?? '?', count($seen), count(array_filter($siblings, fn ($v, $k) => $k !== 0, ARRAY_FILTER_USE_BOTH)) ? array_sum(array_map('count', array_filter($siblings, fn ($k) => $k !== 0, ARRAY_FILTER_USE_KEY))) : 0), "\n";
+        break;
+
     case 'plan-summary':
         $p = json_decode(file_get_contents($a), true);
         $g = current(array_filter($p['field_groups'], fn ($g) => $g['key'] === 'group_caravan_fixture'));
@@ -278,6 +364,9 @@ switch ($cmd) {
         // Redirects on, and services moved from WordPress's /services/x to /service/x.
         $p = json_decode(file_get_contents($a), true);
         $p['redirects']['enabled'] = true;
+        if (isset($p['structure'])) {
+            $p['structure']['enabled'] = false; // this check is about URL patterns; Structure has its own
+        }
         foreach ($p['channels'] as &$c) {
             if ($c['name'] === 'service') {
                 $c['url_pattern'] = '/service/{url_title}';

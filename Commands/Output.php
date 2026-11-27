@@ -120,6 +120,16 @@ final class Output
             $bits[] = 'forms ' . $plan->contentSetting('forms') . " ({$data['content']['form_entries']} entries; listed in the report)";
         }
         $cli->write('Content:   ' . implode('; ', $bits));
+        if (isset($data['comments'])) {
+            $cli->write('Comments:  ' . (! empty($data['comments']['import']) ? 'on' : 'off') . " ({$data['comments']['entries']} in the bundle) — " . $data['comments']['note']);
+        }
+        if (isset($data['structure'])) {
+            $st = $data['structure'];
+            $cli->write('Structure: ' . (! empty($st['enabled']) ? 'on' : 'off') . ' — pages: ' . implode(', ', (array) $st['page_channels'])
+                . '; main menu: ' . (! empty($st['main_menu']) ? $st['main_menu']['name'] . ' (' . $st['main_menu']['why'] . ')' : 'none')
+                . '; listings: ' . (((array) $st['listings']) ? implode(', ', array_map(fn ($t, $p) => "{$t} under page {$p}", array_keys((array) $st['listings']), (array) $st['listings'])) : 'none')
+                . '; template: ' . ((int) $st['template_id'] ?: 'none'));
+        }
         if (isset($data['seo'])) {
             $cli->write('SEO:       ' . ($data['seo']['enabled'] ? 'on, ' . $data['seo']['mode'] . ' — ' : 'off — ') . $data['seo']['note']);
         }

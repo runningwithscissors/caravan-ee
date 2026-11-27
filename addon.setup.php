@@ -8,7 +8,7 @@
  */
 defined('CARAVAN_NAME') || define('CARAVAN_NAME', 'Caravan');
 defined('CARAVAN_SLUG') || define('CARAVAN_SLUG', 'caravan');
-defined('CARAVAN_VERSION') || define('CARAVAN_VERSION', '0.3.0');
+defined('CARAVAN_VERSION') || define('CARAVAN_VERSION', '0.4.0');
 defined('CARAVAN_TABLE_PREFIX') || define('CARAVAN_TABLE_PREFIX', 'caravan_');
 
 return [

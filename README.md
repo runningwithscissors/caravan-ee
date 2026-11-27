@@ -69,9 +69,27 @@ entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 | Page-builder content | `content.builder_html`: `clean` (default) turns it into plain HTML (see below); `keep` imports the builder's HTML as rendered. Either way the exported HTML is kept in a hidden `{channel}_builder_html` field |
 | Links to the old site | `content.links`: `rewrite` (default) points links to imported entries at their new URLs (site-relative, query and fragment kept); the rest are listed in the report with the reason |
 | Forms | Listed in the report ("Forms to rebuild"): a WordPress form cannot submit after the move. `content.forms`: `keep` (default) or `remove` |
+| Comments (bundle 1.1) | EE's Comment module (when installed): approved → open, pending → pending, spam/trash skipped. EE comments are flat, so replies become comments on the same entry |
+| Pages (bundle 1.1) | Into Structure (first-party in EE 7.5) when installed: see below. `structure.enabled: false` keeps the URL patterns |
+| Menus (bundle 1.1) | The main menu shapes the Structure tree; every menu is listed in the report with each item's new URL, and `menus.json` (Report screen) has them for building other navigation |
+| Attachment pages (bundle 1.1) | Links to them point at the file; with redirects on, the old attachment URLs redirect to the files |
+| Image alt text | The EE file's title, which is what EE outputs as alt text |
 | SEO without an SEO plugin value | `seo.fallbacks` (default: the sources present, e.g. `hostinger`): another plugin's per-entry title and description are used where the SEO plugin stored none for the entry. Never its robots/noindex settings |
 | Users | `match-or-assign` (default): match members by email, else assign to a fallback member. `match-or-create`: create members with an unusable random password and no email |
 | Media | Copied from `--media-from` into a new upload destination, keeping year/month subfolders; sha256 verified |
+
+**Structure.** With a 1.1 bundle and Structure installed, pages go into Structure's tree through
+Structure's own code: the WordPress front page becomes Structure's home (`/`), then the main
+menu's pages in its order and nesting (an item's nearest page ancestor in the menu is its parent),
+then every other page under its WordPress parent, hidden from navigation (`hide_unlisted`). The
+main menu is the one in the theme's primary location or header, else WordPress's fallback, else
+one named like a main menu (the plan says which and why; the plan screen can change it). Posts
+become a Structure listing under WordPress's posts page when the site has one, which changes their
+URLs to `/{posts page}/{url_title}` (turn redirects on). Structure gives each page its URL; where
+a URL is already taken by another Structure page, Structure picks another and the report says so.
+Pages need a template to render: choose one in the plan (`structure.template_id`) or later in
+Structure's channel settings. Undo removes the pages from Structure and restores the channels'
+Structure roles.
 
 **Page-builder content.** Builders wrap every heading and paragraph in layers of elements only
 their own CSS and JavaScript understand (on a real Elementor page: 80 divs, 425 attributes for
@@ -90,9 +108,8 @@ chosen name is reused (each only once); objects an earlier import created keep t
 planning again is stable. The plan is checked for clashes, and the site too, before anything is
 written.
 
-Every default can be changed in the plan file before importing. Comments, menus, attachment
-pages and image alt text are not imported by this release (see `not_mapped` in the plan and the
-report).
+Every default can be changed in the plan file before importing. Menus other than the main one
+are reported (and in `menus.json`), not created as EE objects.
 
 ## How it works
 

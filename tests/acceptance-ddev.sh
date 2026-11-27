@@ -34,6 +34,8 @@ ee caravan:undo --force >/dev/null
 ddev mysql -e "DELETE FROM exp_caravan_jobs" 2>/dev/null
 checksums > /tmp/caravan-acc-pristine
 pages_pristine=$(x php $A/tests/acceptance/checks.php site-pages)
+structure_pristine=$(q "SELECT COUNT(*) FROM exp_structure")
+schan_pristine=$(q "SELECT GROUP_CONCAT(CONCAT(channel_id,':',type,':',template_id) ORDER BY channel_id) FROM exp_structure_channels")
 
 # 1. Bundle gate ------------------------------------------------------------------------------
 out=$(ee caravan:plan $B --plan=$T/plan.json)
@@ -112,7 +114,12 @@ fi
 # 4c. Redirects ------------------------------------------------------------------------------
 U=https://caravan-ee.ddev.site
 hdr() { curl -sk -o /dev/null -D - "$1" | tr -d '\r' | grep -iE '^(HTTP|location)' | tr '\n' ' '; }
-rrows=$(q "SELECT GROUP_CONCAT(CONCAT(old_path,'>',new_url) ORDER BY old_path) FROM exp_caravan_redirects")
+rrows=$(q "SELECT GROUP_CONCAT(CONCAT(old_path,'>',new_url) ORDER BY old_path) FROM exp_caravan_redirects WHERE new_url NOT LIKE '%/uploads/%'")
+# Format 1.1: every attachment page redirects to its file.
+att=$(q "SELECT COUNT(*) FROM exp_caravan_redirects WHERE new_url LIKE '%/uploads/%'")
+att_want=$(x "unzip -p $C/$B media.ndjson | grep -c '\"attachment_page\":\"http'")
+att_path=$(q "SELECT old_path FROM exp_caravan_redirects WHERE new_url LIKE '%/uploads/%' ORDER BY old_path LIMIT 1")
+att_hit=$(hdr "$U$att_path/")
 hit=$(hdr "$U/services/web-design/")
 hits=$(q "SELECT hits FROM exp_caravan_redirects WHERE old_path='/services/web-design'")
 slug=$(hdr "$U/6-1/8-2/")
@@ -121,6 +128,7 @@ J=$(latest_job)
 ngx=$(x php $A/tests/acceptance/checks.php nginx-test $C/system/user/cache/caravan/jobs/$J/redirects.nginx.conf)
 csv_redirects=$(x "grep -c ',redirect\$' $C/system/user/cache/caravan/jobs/$J/redirects.csv")
 if [[ "$rrows" == "/6-1/8-2>/6-1/text-category-blocks,/services/hosting>/service/hosting,/services/seo-audits>/service/seo-audits,/services/web-design>/service/web-design" && "$hit" == *"301"*"/service/web-design"* && "$hits" -ge 1 && "$slug" == *"301"*"text-category-blocks"* && "$cp_" == *"200"* && "$ngx" == "syntax ok" && "$csv_redirects" == 4 ]]; then
+  [[ "$att" == "$att_want" && "$att_hit" == *301*"/uploads/"* ]] && r PASS "attachment pages (format 1.1): each redirects to its file, served over HTTP" "$att of $att_want; GET $att_path/ → $att_hit" || r FAIL "attachment redirects" "rows $att, expected $att_want; GET $att_path/ → $att_hit"
   r PASS "redirects: one 301 per changed final URL (services moved + an old slug), none for unchanged or draft URLs; served over HTTP with hit counts; CP untouched; nginx export valid" "rows: $rrows; GET /services/web-design/ → $hit(hits $hits); CP → $cp_; nginx: $ngx; csv redirect rows: $csv_redirects"
 else r FAIL "redirects" "rows=$rrows hit=$hit hits=$hits slug=$slug cp=$cp_ nginx=$ngx csv=$csv_redirects"; fi
 
@@ -286,6 +294,59 @@ layouts=$(q "SELECT GROUP_CONCAT(g.group_name SEPARATOR ' | ') FROM exp_field_gr
 ee caravan:undo --source=https://clash-test.example --force >/dev/null
 fixture_after=$(q "SELECT COUNT(*) FROM exp_caravan_ids WHERE source_site='https://wordpress-test.ddev.site'")
 [[ "$second" == *"Import finished"* && "$layouts" == *"sections_2_"* && "$fixture_after" == "$fixture_ids" ]] && r PASS "a second WordPress site imports alongside the first (own field and layout group names); undoing it leaves the first intact" "layout groups: $layouts; fixture identity rows $fixture_ids → $fixture_after" || r FAIL "second site" "$(echo "$second" | grep -iE 'failed|finished' | head -2) layouts=$layouts fixture $fixture_ids → $fixture_after"
+
+# 17. Format 1.1: comments, Structure tree and navigation, menus -----------------------------------
+# The fixture's classic "All Pages" menu (18 pages, 11 nested) is made the main menu so the tree
+# is checked against a known shape; a throwaway template group lets the pages render.
+U=https://caravan-ee.ddev.site
+CK=$C/system/user/addons/caravan/tests/acceptance/checks.php
+ee caravan:undo --force >/dev/null
+TG=$C/system/user/templates/default_site/caravan_acceptance.group
+x "mkdir -p $TG && printf '%s' 'PAGE:{exp:channel:entries limit=\"1\" require_entry=\"yes\" dynamic=\"yes\"}{title}{/exp:channel:entries}|NAV:{exp:structure:nav max_depth=\"1\" show_depth=\"1\"}' > $TG/page.html"
+curl -sk -o /dev/null "$U/caravan_acceptance/page"
+TID=$(q "SELECT t.template_id FROM exp_templates t JOIN exp_template_groups g USING(group_id) WHERE g.group_name='caravan_acceptance' AND t.template_name='page'")
+P11=$T/p11.json
+ee caravan:plan $B --plan=$P11 >/dev/null
+x php $CK plan-set $P11 structure.main_menu '{"id":179,"source":"classic","name":"All Pages","why":"acceptance"}' >/dev/null
+x php $CK plan-set $P11 structure.template_id "${TID:-0}" >/dev/null
+out=$(ee caravan:import $B --plan=$P11 --media-from=$MEDIA)
+J=$(latest_job); dir=$C/system/user/cache/caravan/jobs/$J
+
+cm=$(q "SELECT CONCAT(SUM(status='o'),'/',SUM(status='p')) FROM exp_comments")
+cm_bad=$(q "SELECT COUNT(*) FROM exp_channel_titles t WHERE t.comment_total <> (SELECT COUNT(*) FROM exp_comments c WHERE c.entry_id = t.entry_id AND c.status = 'o')")
+cm_replies=$(x "grep -oE 'replies flattened[^|]*\\| [0-9]+' $dir/report.md" | grep -oE '[0-9]+$')
+[[ "$out" == *"Import finished"* && "$cm" == "32/3" && "$cm_bad" == 0 && "$cm_replies" == 10 ]] && r PASS "comments: 32 open and 3 pending in the Comment module, 10 replies flattened, every entry's comment_total right" "open/pending $cm; entries with a wrong total: $cm_bad; replies $cm_replies" || r FAIL "comments" "open/pending=$cm wrong totals=$cm_bad replies=$cm_replies $(echo "$out" | grep -iE 'failed' | head -1)"
+
+tree=$(x php $CK structure-vs-menu $C/$B classic:179 https://wordpress-test.ddev.site)
+child=$(q "SELECT s.entry_id FROM exp_structure s JOIN exp_caravan_ids i ON i.ee_id = s.entry_id AND i.kind = 'entry' WHERE s.parent_id > 0 ORDER BY s.lft LIMIT 1")
+curi=$(x php $CK page-uri "$child"); ctitle=$(q "SELECT title FROM exp_channel_titles WHERE entry_id = '$child'")
+page=$(curl -sk "$U$curi" | tr -d '\n'); top=$(q "SELECT t.title FROM exp_structure s JOIN exp_caravan_ids i ON i.ee_id = s.entry_id AND i.kind = 'entry' JOIN exp_channel_titles t ON t.entry_id = s.entry_id WHERE s.parent_id = 0 AND s.hidden = 'n' ORDER BY s.lft LIMIT 1")
+[[ "$tree" == "tree matches"* && "$page" == *"PAGE:$ctitle"* && "$page" == *"$top"* ]] && r PASS "Structure: the tree matches the main menu (order, nesting); a nested page renders at its Structure URL; {exp:structure:nav} lists the menu's pages" "$tree; GET $curi → PAGE:$ctitle; nav includes $top" || r FAIL "Structure" "$tree; $curi page=$(echo "$page" | cut -c1-120) top=$top"
+
+menus=$(x "php -r 'echo count(json_decode(file_get_contents(\"$dir/menus.json\"), true));'")
+att_links=$(x "grep -oE 'attachment-page links pointed at their files \\| [0-9]+' $dir/report.md" | grep -oE '[0-9]+$')
+att_left=$(x "grep -c '(attachment page)' $dir/report.md")
+[[ "$menus" == 7 && $(x "grep -c '^## Menus' $dir/report.md") == 1 && "${att_links:-0}" -gt 0 && "$att_left" == 0 ]] && r PASS "menus: all 7 in the report and menus.json; links to attachment pages point at the files" "menus $menus; attachment links rewritten ${att_links:-0}; attachment-page leftovers $att_left" || r FAIL "menus / attachment links" "menus=$menus att_links=$att_links att_left=$att_left"
+
+snap() { q "SELECT entry_id,parent_id,lft,rgt,hidden,structure_url_title,listing_cid,template_id FROM exp_structure ORDER BY lft"; q "SELECT * FROM exp_structure_channels ORDER BY channel_id"; q "SELECT MD5(site_pages) FROM exp_sites"; q "SELECT comment_id,entry_id,status,comment_date FROM exp_comments ORDER BY comment_id"; }
+snap > /tmp/caravan-acc-s1; ee caravan:import $B --plan=$P11 --media-from=$MEDIA >/dev/null; snap > /tmp/caravan-acc-s2
+ee caravan:undo --force >/dev/null
+s_after=$(q "SELECT COUNT(*) FROM exp_structure"); schan_after=$(q "SELECT GROUP_CONCAT(CONCAT(channel_id,':',type,':',template_id) ORDER BY channel_id) FROM exp_structure_channels")
+pages_after=$(x php $A/tests/acceptance/checks.php site-pages); c_after=$(q "SELECT COUNT(*) FROM exp_comments")
+if diff -q /tmp/caravan-acc-s1 /tmp/caravan-acc-s2 >/dev/null && [[ "$s_after" == "$structure_pristine" && "$schan_after" == "$schan_pristine" && "$pages_after" == "$pages_pristine" && "$c_after" == 0 ]]; then
+  r PASS "re-import changes nothing in Structure, site_pages or comments; undo restores Structure (nodes, channel roles, site_pages) and removes the comments" "nodes $s_after, roles $schan_after"
+else r FAIL "Structure re-import / undo" "reimport: $(diff /tmp/caravan-acc-s1 /tmp/caravan-acc-s2 | head -3 | tr '\n' ' ') nodes $s_after (want $structure_pristine) roles $schan_after (want $schan_pristine) comments $c_after"; fi
+x rm -rf $TG; q "DELETE t, g FROM exp_templates t JOIN exp_template_groups g USING(group_id) WHERE g.group_name = 'caravan_acceptance'" >/dev/null
+
+# 18. A format 1.0 bundle imports as before ------------------------------------------------------
+B10=system/user/addons/caravan/tests/fixtures/caravan-fixture-1.0.zip
+ee caravan:plan $B10 --plan=$T/p10.json >/dev/null
+keys=$(x "php -r '\$p = json_decode(file_get_contents(\"$T/p10.json\"), true); echo implode(\",\", array_intersect(array_keys(\$p), [\"comments\", \"structure\", \"attachment_pages\"]));'")
+out10=$(ee caravan:import $B10 --plan=$T/p10.json --media-from=$MEDIA)
+s10=$(q "SELECT COUNT(*) FROM exp_structure"); c10=$(q "SELECT COUNT(*) FROM exp_comments")
+[[ -z "$keys" && "$out10" == *"Import finished"* && "$s10" == "$structure_pristine" && "$c10" == 0 ]] && r PASS "a format 1.0 bundle plans without the 1.1 keys and imports without touching Structure or comments" "1.1 keys in plan: ${keys:-none}; Structure nodes $s10; comments $c10" || r FAIL "format 1.0" "keys=$keys nodes=$s10 comments=$c10 $(echo "$out10" | grep -iE 'failed' | head -1)"
+ee caravan:undo --force >/dev/null
+ee caravan:import $B --plan=$T/plan.json --media-from=$MEDIA >/dev/null   # end as documented: the fixture imported
 
 # Summary ----------------------------------------------------------------------------------
 pass=0; fail=0

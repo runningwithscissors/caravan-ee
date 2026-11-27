@@ -86,6 +86,30 @@ final class PlanForm
         if (isset($data['seo']) && ! empty($post['seo_fallback_present'])) {
             $data['seo']['fallbacks'] = ! empty($post['seo_fallback']) ? array_keys((array) ($data['seo']['fallback_entries'] ?? [])) : [];
         }
+        if (isset($data['comments']) && ! empty($post['comments_present'])) {
+            $data['comments']['import'] = ! empty($post['comments_import']);
+            $data['comments']['statuses']['pending'] = ! empty($post['comments_pending']) ? 'p' : null;
+        }
+        if (isset($data['structure']) && ! empty($post['structure_present'])) {
+            $data['structure']['enabled'] = ! empty($post['structure_enabled']);
+            $data['structure']['hide_unlisted'] = ! empty($post['structure_hide_unlisted']);
+            $data['structure']['template_id'] = (int) ($post['structure_template_id'] ?? 0);
+            $menu = (string) ($post['structure_main_menu'] ?? '');
+            if ($menu === '') {
+                $data['structure']['main_menu'] = null;
+            } elseif (preg_match('/^(classic|block):(\d+)$/', $menu, $m)
+                && ! (($data['structure']['main_menu']['source'] ?? '') === $m[1] && (int) ($data['structure']['main_menu']['id'] ?? 0) === (int) $m[2])) {
+                $data['structure']['main_menu'] = ['id' => (int) $m[2], 'source' => $m[1], 'name' => '', 'why' => 'chosen in the control panel'];
+            }
+            $listing = (int) ($post['structure_listing_post'] ?? 0);
+            $listings = (array) ($data['structure']['listings'] ?? []);
+            if ($listing > 0) {
+                $listings['post'] = $listing;
+            } else {
+                unset($listings['post']);
+            }
+            $data['structure']['listings'] = (object) $listings;
+        }
         $choices = ['builder_html' => ['clean', 'keep'], 'links' => ['rewrite', 'keep'], 'forms' => ['keep', 'remove']];
         foreach ($choices as $key => $allowed) {
             if (in_array($post['content_' . $key] ?? null, $allowed, true)) {

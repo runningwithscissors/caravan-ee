@@ -45,7 +45,7 @@ class Plan extends Page
                     $new->validate();
                 } else {
                     $post = [];
-                    foreach (['channels', 'fields', 'statuses', 'members', 'upload_destination', 'seo_enabled', 'seo_mode', 'seo_fallback', 'seo_fallback_present', 'redirects_enabled', 'content_builder_html', 'content_links', 'content_forms'] as $key) {
+                    foreach (['channels', 'fields', 'statuses', 'members', 'upload_destination', 'seo_enabled', 'seo_mode', 'seo_fallback', 'seo_fallback_present', 'redirects_enabled', 'content_builder_html', 'content_links', 'content_forms', 'comments_present', 'comments_import', 'comments_pending', 'structure_present', 'structure_enabled', 'structure_main_menu', 'structure_listing_post', 'structure_template_id', 'structure_hide_unlisted'] as $key) {
                         $value = ee()->input->post($key);
                         if ($value !== false && $value !== null) {
                             $post[$key] = $value;
@@ -96,7 +96,32 @@ class Plan extends Page
             $uploads[$u->id] = $u->name;
         }
 
+        // Structure choices (bundle format 1.1): menus, pages for the listing parent, templates.
+        $menus = [];
+        if ($bundle->hasFile('menus.ndjson')) {
+            $cursor = $bundle->cursor('menus.ndjson');
+            while (($m = $cursor->next()) !== null) {
+                $menus[$m['source'] . ':' . $m['id']] = $m['name'] . ' (' . $m['source'] . ($m['locations'] ? ', ' . implode(', ', $m['locations']) : '') . ')';
+            }
+            $cursor->close();
+        }
+        $pages = [];
+        if (isset($data['structure']) && $bundle->hasFile('content/page.ndjson')) {
+            $cursor = $bundle->cursor('content/page.ndjson');
+            while (($e = $cursor->next()) !== null) {
+                $pages[(int) $e['id']] = $e['title'] . ' (' . $e['slug'] . ')';
+            }
+            $cursor->close();
+        }
+        $templates = [0 => lang('caravan_structure_no_template')];
+        foreach (ee()->db->select('t.template_id, g.group_name, t.template_name')->from('templates t')->join('template_groups g', 'g.group_id = t.group_id')->where('t.site_id', ee()->config->item('site_id'))->order_by('g.group_name, t.template_name')->get()->result_array() as $t) {
+            $templates[(int) $t['template_id']] = $t['group_name'] . '/' . $t['template_name'];
+        }
+
         $this->setBody('plan', [
+            'menus'        => $menus,
+            'pages'        => $pages,
+            'templates'    => $templates,
             'job'          => $job,
             'planned'      => $planned,
             'manifest'     => $bundle->manifest(),

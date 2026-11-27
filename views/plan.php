@@ -134,6 +134,39 @@ $site = $manifest['site'] ?? [];
                 </div>
             </fieldset>
 
+            <?php if (isset($plan['comments'])) : $cm = $plan['comments']; ?>
+            <fieldset>
+                <input type="hidden" name="comments_present" value="1">
+                <div class="field-instruct"><label><?= lang('caravan_comments') ?></label><em><?= $e($cm['note'] ?? '') ?></em></div>
+                <div class="field-control">
+                    <label class="checkbox-label"><input type="checkbox" name="comments_import" value="y" <?= ! empty($cm['import']) ? 'checked' : '' ?> <?= $dis ?>> <?= sprintf(lang('caravan_comments_import'), (int) ($cm['entries'] ?? 0)) ?></label>
+                    <label class="checkbox-label"><input type="checkbox" name="comments_pending" value="y" <?= ($cm['statuses']['pending'] ?? null) ? 'checked' : '' ?> <?= $dis ?>> <?= lang('caravan_comments_pending') ?></label>
+                </div>
+            </fieldset>
+            <?php endif; ?>
+
+            <?php if (isset($plan['structure'])) : $st = $plan['structure']; $mm = $st['main_menu'] ?? null; ?>
+            <fieldset>
+                <input type="hidden" name="structure_present" value="1">
+                <div class="field-instruct"><label><?= lang('caravan_structure') ?></label><em><?= $e($st['note'] ?? '') ?><?php if ($mm) : ?><br><?= $e(sprintf(lang('caravan_structure_main_why'), $mm['name'] ?? '', $mm['why'] ?? '')) ?><?php endif; ?></em></div>
+                <div class="field-control">
+                    <label class="checkbox-label"><input type="checkbox" name="structure_enabled" value="y" <?= ! empty($st['enabled']) ? 'checked' : '' ?> <?= $dis ?>> <?= lang('caravan_structure_enable') ?></label>
+                    <p><?= lang('caravan_structure_main_menu') ?><br><select name="structure_main_menu" <?= $dis ?>>
+                        <option value=""><?= lang('caravan_structure_no_menu') ?></option>
+                        <?php foreach ($menus as $key => $label) : ?><option value="<?= $e($key) ?>" <?= $mm && ($mm['source'] . ':' . $mm['id']) === $key ? 'selected' : '' ?>><?= $e($label) ?></option><?php endforeach; ?>
+                    </select></p>
+                    <p><?= lang('caravan_structure_listing') ?><br><select name="structure_listing_post" <?= $dis ?>>
+                        <option value="0"><?= lang('caravan_structure_no_listing') ?></option>
+                        <?php foreach ($pages as $id => $label) : ?><option value="<?= (int) $id ?>" <?= (int) (((array) ($st['listings'] ?? []))['post'] ?? 0) === (int) $id ? 'selected' : '' ?>><?= $e($label) ?></option><?php endforeach; ?>
+                    </select></p>
+                    <p><?= lang('caravan_structure_template') ?><br><select name="structure_template_id" <?= $dis ?>>
+                        <?php foreach ($templates as $id => $label) : ?><option value="<?= (int) $id ?>" <?= (int) ($st['template_id'] ?? 0) === (int) $id ? 'selected' : '' ?>><?= $e($label) ?></option><?php endforeach; ?>
+                    </select></p>
+                    <label class="checkbox-label"><input type="checkbox" name="structure_hide_unlisted" value="y" <?= ! empty($st['hide_unlisted']) ? 'checked' : '' ?> <?= $dis ?>> <?= lang('caravan_structure_hide') ?></label>
+                </div>
+            </fieldset>
+            <?php endif; ?>
+
             <?php $content = $plan['content'] ?? []; ?>
             <fieldset>
                 <div class="field-instruct"><label><?= lang('caravan_content') ?></label><em><?= lang('caravan_content_desc') ?></em></div>

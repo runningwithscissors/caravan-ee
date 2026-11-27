@@ -301,6 +301,15 @@ final class StructureTree
         $row = ee()->db->select('site_pages')->where('site_id', (int) ee()->config->item('site_id'))->get('sites')->row('site_pages');
         $all = $row ? @unserialize(base64_decode($row)) : [];
         ee()->config->set_item('site_pages', is_array($all) ? $all : []);
+        ee()->cache->delete('/site_pages/', \Cache::GLOBAL_SCOPE);
+        // The RTE turns site-relative links to Structure pages into {page_N} tags from a list it
+        // keeps for the whole request: forget it, or links rewritten in this run would be stored
+        // as plain paths that a re-import then turns into tags.
+        if (class_exists('\\ExpressionEngine\\Addons\\Rte\\RteHelper') && property_exists('\\ExpressionEngine\\Addons\\Rte\\RteHelper', '_pageTags')) {
+            $tags = new \ReflectionProperty('\\ExpressionEngine\\Addons\\Rte\\RteHelper', '_pageTags');
+            $tags->setAccessible(true);
+            $tags->setValue(null, null);
+        }
         self::clearStructureCache();
         self::$uris = null;
     }
