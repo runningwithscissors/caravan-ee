@@ -1,9 +1,9 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel\Routes;
+namespace BisonDigital\Caravan\ControlPanel\Routes;
 
-use BisonDigital\Corral\ControlPanel\Page;
-use BisonDigital\Corral\Import\ImportJob;
+use BisonDigital\Caravan\ControlPanel\Page;
+use BisonDigital\Caravan\Import\ImportJob;
 
 /** Imports: every job, newest first, with its status and next action. */
 class Index extends Page
@@ -12,11 +12,11 @@ class Index extends Page
 
     public function process($id = false)
     {
-        $this->boot(lang('corral_nav_imports'));
+        $this->boot(lang('caravan_nav_imports'));
 
         $table = ee('CP/Table', ['sortable' => false, 'autosort' => false]);
-        $table->setColumns(['corral_col_started', 'corral_col_by', 'corral_col_source', 'corral_col_status', 'corral_col_phase', 'corral_col_actions' => ['encode' => false]]);
-        $table->setNoResultsText('corral_no_imports', 'corral_nav_new', $this->link('start'));
+        $table->setColumns(['caravan_col_started', 'caravan_col_by', 'caravan_col_source', 'caravan_col_status', 'caravan_col_phase', 'caravan_col_actions' => ['encode' => false]]);
+        $table->setNoResultsText('caravan_no_imports', 'caravan_nav_new', $this->link('start'));
 
         $members = [];
         $rows = [];
@@ -32,23 +32,23 @@ class Index extends Page
             $status = $job->displayStatus();
             $actions = [];
             if ($status === 'planned') {
-                $actions[] = '<a class="button button--small button--default" href="' . $this->link('plan/' . $job->id()) . '">' . lang('corral_review_plan') . '</a>';
+                $actions[] = '<a class="button button--small button--default" href="' . $this->link('plan/' . $job->id()) . '">' . lang('caravan_review_plan') . '</a>';
             }
             if (in_array($status, ['planned', 'paused', 'failed'], true)) {
-                $actions[] = '<a class="button button--small button--primary" href="' . $this->link('run/' . $job->id()) . '">' . lang($status === 'planned' ? 'corral_run' : 'corral_resume') . '</a>';
+                $actions[] = '<a class="button button--small button--primary" href="' . $this->link('run/' . $job->id()) . '">' . lang($status === 'planned' ? 'caravan_run' : 'caravan_resume') . '</a>';
             }
             if ($status === 'running') {
-                $actions[] = '<a class="button button--small button--default" href="' . $this->link('run/' . $job->id()) . '">' . lang('corral_watch') . '</a>';
+                $actions[] = '<a class="button button--small button--default" href="' . $this->link('run/' . $job->id()) . '">' . lang('caravan_watch') . '</a>';
             }
             if ($status === 'finished') {
-                $actions[] = '<a class="button button--small button--default" href="' . $this->link('report/' . $job->id()) . '">' . lang('corral_report') . '</a>';
+                $actions[] = '<a class="button button--small button--default" href="' . $this->link('report/' . $job->id()) . '">' . lang('caravan_report') . '</a>';
             }
             $s = $job->state();
             $rows[] = [
                 ee()->localize->human_time((int) $row['created_at']),
-                $by ? $members[$by] : lang('corral_cli'),
+                $by ? $members[$by] : lang('caravan_cli'),
                 $row['source_site'],
-                lang('corral_status_' . $status),
+                lang('caravan_status_' . $status),
                 $status === 'finished' ? '—' : $job->currentPhase() . (! empty($s['done']) ? ' (' . (int) $s['done'] . ')' : ''),
                 implode(' ', $actions),
             ];
@@ -56,7 +56,7 @@ class Index extends Page
         $table->setData($rows);
 
         $this->setBody('index', [
-            'table'  => $table->viewData(ee('CP/URL')->make('addons/settings/corral/')),
+            'table'  => $table->viewData(ee('CP/URL')->make('addons/settings/caravan/')),
             'newUrl' => $this->link('start'),
         ]);
 

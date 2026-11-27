@@ -1,10 +1,10 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
- * Removes everything Corral created for one source site, newest kinds first, using the
- * identity map. Objects Corral only reused (created_by_corral = 0: matched members,
+ * Removes everything Caravan created for one source site, newest kinds first, using the
+ * identity map. Objects Caravan only reused (created_by_caravan = 0: matched members,
  * existing statuses, a reused channel…) are never deleted.
  */
 final class Undo
@@ -41,7 +41,7 @@ final class Undo
         foreach ($this->map->rows() as $row) {
             $k = $row['kind'];
             $out[$k] = $out[$k] ?? ['delete' => 0, 'keep' => 0];
-            $out[$k][$row['created_by_corral'] ? 'delete' : 'keep']++;
+            $out[$k][$row['created_by_caravan'] ? 'delete' : 'keep']++;
         }
 
         return $out;
@@ -52,7 +52,7 @@ final class Undo
      * @return array<string, int> deleted per kind
      */
     /**
-     * Delete everything Corral created for the source, or as much as fits in $budget
+     * Delete everything Caravan created for the source, or as much as fits in $budget
      * seconds (control panel). Each chunk's identity rows are forgotten as soon as its
      * objects are deleted, so a later call simply continues with what remains.
      *
@@ -72,7 +72,7 @@ final class Undo
         foreach (self::ORDER as $kind => [$model, $pk]) {
             $ids = [];
             foreach ($byKind[$kind] ?? [] as $row) {
-                if ($row['created_by_corral'] && $row['ee_id'] > 0) {
+                if ($row['created_by_caravan'] && $row['ee_id'] > 0) {
                     $ids[] = $row['ee_id'];
                 }
             }
@@ -83,7 +83,7 @@ final class Undo
             $deleted = 0;
             foreach (array_chunk($ids, $model === null ? 500 : 100) as $chunk) {
                 if ($model === null) {
-                    ee()->db->where_in('id', $chunk)->delete(Redirects::table()); // Corral's own table
+                    ee()->db->where_in('id', $chunk)->delete(Redirects::table()); // Caravan's own table
                     $deleted += count($chunk);
                 } else {
                     unset(ee()->db->data_cache['table_names']); // Field deletes are DDL (Shepherd, 5a).
@@ -120,7 +120,7 @@ final class Undo
             }
             if ($kind === 'upload_dir') {
                 foreach ($byKind[$kind] ?? [] as $row) {
-                    if ($row['created_by_corral'] && ! empty($row['meta']['path'])) {
+                    if ($row['created_by_caravan'] && ! empty($row['meta']['path'])) {
                         $this->removeEmptyDirs($row['meta']['path']);
                     }
                 }
@@ -128,7 +128,7 @@ final class Undo
         }
 
         $this->map->forgetAll();
-        ee()->db->where('source_site', $this->map->site())->delete(CORRAL_TABLE_PREFIX . 'jobs');
+        ee()->db->where('source_site', $this->map->site())->delete(CARAVAN_TABLE_PREFIX . 'jobs');
 
         return true;
     }
@@ -136,13 +136,13 @@ final class Undo
     /** Drop identity rows for objects just deleted. */
     private function forget(string $kind, array $eeIds): void
     {
-        ee()->db->where('source_site', $this->map->site())->where('kind', $kind)->where('created_by_corral', 1)->where_in('ee_id', $eeIds)->delete(CORRAL_TABLE_PREFIX . 'ids');
+        ee()->db->where('source_site', $this->map->site())->where('kind', $kind)->where('created_by_caravan', 1)->where_in('ee_id', $eeIds)->delete(CARAVAN_TABLE_PREFIX . 'ids');
     }
 
     /**
      * MetaCraft keeps per-entry SEO rows that its entry-delete hook does not remove, and
      * channel settings that nothing removes when a channel is deleted. Remove both for what
-     * Corral created, through MetaCraft's own services where it has them.
+     * Caravan created, through MetaCraft's own services where it has them.
      */
     private function metacraftBefore(array $byKind, callable $log): void
     {
@@ -151,7 +151,7 @@ final class Undo
         }
         $entryIds = [];
         foreach ($byKind['entry'] ?? [] as $row) {
-            if ($row['created_by_corral'] && $row['ee_id'] > 0) {
+            if ($row['created_by_caravan'] && $row['ee_id'] > 0) {
                 $entryIds[] = $row['ee_id'];
             }
         }
@@ -161,7 +161,7 @@ final class Undo
         }
         $siteId = (int) (ee()->config->item('site_id') ?: 1);
         foreach ($byKind['seo_channel'] ?? [] as $row) {
-            if ($row['created_by_corral'] && $row['ee_id'] > 0) {
+            if ($row['created_by_caravan'] && $row['ee_id'] > 0) {
                 $settings = ee('metacraft:SettingsRepository')->channel($row['ee_id'], $siteId);
                 $settings['enabled'] = false;
                 $settings['show_tab'] = false;

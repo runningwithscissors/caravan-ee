@@ -1,9 +1,9 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
-use BisonDigital\Corral\Bundle\BundleReader;
-use BisonDigital\Corral\Plan\Plan;
+use BisonDigital\Caravan\Bundle\BundleReader;
+use BisonDigital\Caravan\Plan\Plan;
 
 /**
  * Runs a job (whole or one slice) under the import lock with a fresh Context. Shared by the

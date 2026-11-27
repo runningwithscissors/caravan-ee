@@ -1,8 +1,8 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel\Routes;
+namespace BisonDigital\Caravan\ControlPanel\Routes;
 
-use BisonDigital\Corral\ControlPanel\Page;
+use BisonDigital\Caravan\ControlPanel\Page;
 
 /** The report of a finished job, with downloads. */
 class Report extends Page
@@ -11,9 +11,9 @@ class Report extends Page
 
     public function process($id = false)
     {
-        $this->boot(lang('corral_report'));
+        $this->boot(lang('caravan_report'));
         $job = $this->job($id);
-        $this->addBreadcrumb('report/' . $job->id(), lang('corral_report'));
+        $this->addBreadcrumb('report/' . $job->id(), lang('caravan_report'));
 
         $md = @file_get_contents($job->dir() . '/report.md');
         ee()->load->library('typography');

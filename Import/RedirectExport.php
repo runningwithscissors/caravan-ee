@@ -1,10 +1,10 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * nginx and Apache equivalents of redirect rows, so a site can move them into its server
- * configuration and uninstall Corral. Shared by the import report and the CP Redirects page.
+ * configuration and uninstall Caravan. Shared by the import report and the CP Redirects page.
  */
 final class RedirectExport
 {

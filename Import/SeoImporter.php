@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Phase seo:{type}: WordPress SEO values (Yoast / Rank Math, FORMAT.md §6.5) → MetaCraft
@@ -13,14 +13,14 @@ namespace BisonDigital\Corral\Import;
  *
  * Merge: plan seo.mode `fill-empty` (default) writes only columns that are empty in
  * MetaCraft, like MetaCraft's own SEO Lite importer, so editors' changes survive a
- * re-import; `overwrite` replaces the columns Corral manages.
+ * re-import; `overwrite` replaces the columns Caravan manages.
  *
  * Channels that receive values get MetaCraft enabled with its tab, as SeoLiteImporter does;
- * the identity map remembers which ones Corral enabled, so undo can switch them off again.
+ * the identity map remembers which ones Caravan enabled, so undo can switch them off again.
  */
 final class SeoImporter
 {
-    /** MetaCraft columns Corral writes. */
+    /** MetaCraft columns Caravan writes. */
     public const MANAGED = ['title', 'title_exact', 'description', 'canonical_url', 'robots_index', 'og_title', 'og_description', 'og_image_file_id', 'twitter_title', 'twitter_description'];
 
     /** bundle raw key → MetaCraft column, per source plugin. */

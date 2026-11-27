@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Keeps memory flat across thousands of records.

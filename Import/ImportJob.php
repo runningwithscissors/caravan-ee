@@ -1,9 +1,9 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
-use BisonDigital\Corral\Bundle\BundleReader;
-use BisonDigital\Corral\Plan\Plan;
+use BisonDigital\Caravan\Bundle\BundleReader;
+use BisonDigital\Caravan\Plan\Plan;
 
 /**
  * One import run, driven batch by batch, resumable.
@@ -18,8 +18,8 @@ use BisonDigital\Corral\Plan\Plan;
  * keyed by the identity map, re-running records already written updates them instead of
  * duplicating them.
  *
- * State lives in exp_corral_jobs; the plan the job runs with is copied into the job
- * directory (system/user/cache/corral/jobs/{id}/) so a resume uses exactly the same plan.
+ * State lives in exp_caravan_jobs; the plan the job runs with is copied into the job
+ * directory (system/user/cache/caravan/jobs/{id}/) so a resume uses exactly the same plan.
  */
 final class ImportJob
 {
@@ -70,7 +70,7 @@ final class ImportJob
             'status'      => $options['status'] ?? 'running',
             'error'       => null,
         ]);
-        ee()->db->insert(CORRAL_TABLE_PREFIX . 'jobs', [
+        ee()->db->insert(CARAVAN_TABLE_PREFIX . 'jobs', [
             'job_id'      => $id,
             'source_site' => $bundle->sourceSite(),
             'bundle_path' => $bundle->source(),
@@ -89,7 +89,7 @@ final class ImportJob
         if (! preg_match('/^[a-f0-9]{32}$/', $id)) {
             return null;
         }
-        $row = ee()->db->where('job_id', $id)->get(CORRAL_TABLE_PREFIX . 'jobs')->row_array();
+        $row = ee()->db->where('job_id', $id)->get(CARAVAN_TABLE_PREFIX . 'jobs')->row_array();
         if (! $row) {
             return null;
         }
@@ -103,7 +103,7 @@ final class ImportJob
     /** @return array[] all jobs, newest first */
     public static function all(): array
     {
-        return ee()->db->order_by('created_at', 'desc')->get(CORRAL_TABLE_PREFIX . 'jobs')->result_array();
+        return ee()->db->order_by('created_at', 'desc')->get(CARAVAN_TABLE_PREFIX . 'jobs')->result_array();
     }
 
     public static function dirFor(string $id): string
@@ -372,7 +372,7 @@ final class ImportJob
         if ($this->ctx) {
             $this->state['report'] = $this->ctx->report->toArray();
         }
-        ee()->db->where('job_id', $this->id)->update(CORRAL_TABLE_PREFIX . 'jobs', [
+        ee()->db->where('job_id', $this->id)->update(CARAVAN_TABLE_PREFIX . 'jobs', [
             'status'     => $this->state['status'],
             'phase'      => $this->currentPhase(),
             'state'      => json_encode($this->state),
@@ -401,16 +401,16 @@ final class ImportJob
     }
 
     /**
-     * Dev-only: CORRAL_DEBUG_DIE_AFTER_RECORDS makes the process exit after that many
+     * Dev-only: CARAVAN_DEBUG_DIE_AFTER_RECORDS makes the process exit after that many
      * records, after a write and before the batch offset is committed — the worst moment.
      */
     private function maybeCrash(): void
     {
         self::$recordsThisProcess++;
         // A constant, or the same name as an environment variable (the CLI cannot define constants).
-        $limit = defined('CORRAL_DEBUG_DIE_AFTER_RECORDS') ? (int) constant('CORRAL_DEBUG_DIE_AFTER_RECORDS') : (int) getenv('CORRAL_DEBUG_DIE_AFTER_RECORDS');
+        $limit = defined('CARAVAN_DEBUG_DIE_AFTER_RECORDS') ? (int) constant('CARAVAN_DEBUG_DIE_AFTER_RECORDS') : (int) getenv('CARAVAN_DEBUG_DIE_AFTER_RECORDS');
         if ($limit > 0 && self::$recordsThisProcess >= $limit) {
-            fwrite(STDERR, 'CORRAL_DEBUG_DIE_AFTER_RECORDS reached: exiting mid-batch' . PHP_EOL);
+            fwrite(STDERR, 'CARAVAN_DEBUG_DIE_AFTER_RECORDS reached: exiting mid-batch' . PHP_EOL);
             exit(3);
         }
     }

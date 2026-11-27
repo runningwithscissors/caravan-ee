@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Counts and findings for one run. Persisted with the job state between batches, and

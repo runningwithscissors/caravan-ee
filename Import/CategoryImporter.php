@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * terms.ndjson → EE categories, in the category group mapped to each term's taxonomy.

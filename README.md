@@ -1,58 +1,59 @@
-# Corral
+# Caravan for ExpressionEngine
 
-ExpressionEngine 7.5 add-on that imports **Caravan** bundles: WordPress sites exported by the
-Caravan plugin (bundle format 1.0) become channels, fields, categories, members, files and
-entries in ExpressionEngine.
+The ExpressionEngine half of Caravan, a WordPress → ExpressionEngine migration tool. Caravan
+for WordPress (a plugin) exports a site as a bundle; this ExpressionEngine 7.5 add-on imports
+that bundle (format 1.0) as channels, fields, categories, members, files and entries.
 
-The bundle is the only contract between the two. Caravan records facts; Corral makes every
-mapping decision, and writes them into an editable **plan** first so a migration can be
-reviewed before anything is imported. Bundle format: Caravan's `docs/FORMAT.md`.
+The bundle is the only contract between the two halves. The WordPress plugin records facts;
+this add-on makes every mapping decision, and writes them into an editable **plan** first so a
+migration can be reviewed before anything is imported. Bundle format: `docs/FORMAT.md` in the
+WordPress plugin.
 
 Requires ExpressionEngine 7.5+, PHP 8.1+. No Composer dependencies.
 
 ## Control panel
 
-**Add-ons → Corral** (Super Admins): *Imports* (every job, with Resume / Report), *New import*
+**Add-ons → Caravan** (Super Admins): *Imports* (every job, with Resume / Report), *New import*
 (upload a bundle or name one on the server, plus the WordPress uploads folder), *Plan review*
 (tables, the common edits, plan JSON download/upload, dry run), *Run* (the browser drives the
 import in 10-second slices with live progress; close the tab and the job pauses — resume it here
-or with `corral:resume`), *Report* (report and downloads), *Redirects* and *Undo*.
+or with `caravan:resume`), *Report* (report and downloads), *Redirects* and *Undo*.
 
 ## Redirects
 
 With redirects on in the plan, every final WordPress URL (and old slug) whose path changes gets a
 301 to the entry's new URL. New URLs come from MetaCraft's channel URL pattern when MetaCraft has
 one, otherwise from the plan's `url_pattern` (defaults reproduce the WordPress URLs, so a site
-that keeps them needs no redirects). Corral serves them itself (`ext.corral.php`,
-`core_template_route` at priority 5, before Structure); `$config['corral_redirects'] = 'n'`
+that keeps them needs no redirects). Caravan serves them itself (`ext.caravan.php`,
+`core_template_route` at priority 5, before Structure); `$config['caravan_redirects'] = 'n'`
 switches serving off. Every import also writes `redirects.nginx.conf` and `redirects.htaccess`,
 and the Redirects screen downloads the site's full set, so they can move into the web server
-config and Corral can be uninstalled.
+config and Caravan can be uninstalled.
 
 ## SEO
 
 With MetaCraft installed, per-entry Yoast / Rank Math values go into MetaCraft through its own
 repository: resolved title (exact), description, robots, canonical (when it is not the entry's own
 URL), Open Graph / Twitter text and the social image. `fill-empty` (default) never overwrites values
-already in MetaCraft; `overwrite` replaces the ones Corral manages.
+already in MetaCraft; `overwrite` replaces the ones Caravan manages.
 
 ## Usage
 
 ```sh
-php system/ee/eecli.php corral:plan   bundle.zip                    # verify + write bundle.corral-plan.json
-php system/ee/eecli.php corral:import bundle.zip --media-from=/path/to/wp-content/uploads
-php system/ee/eecli.php corral:import bundle.zip --dry-run          # validate every record, write nothing
-php system/ee/eecli.php corral:status [<job_id>]
-php system/ee/eecli.php corral:resume <job_id> [--slice=<seconds>]  # continue an interrupted import
-php system/ee/eecli.php corral:undo   [--source=<site>] [--force]   # remove everything Corral created
+php system/ee/eecli.php caravan:plan   bundle.zip                    # verify + write bundle.caravan-plan.json
+php system/ee/eecli.php caravan:import bundle.zip --media-from=/path/to/wp-content/uploads
+php system/ee/eecli.php caravan:import bundle.zip --dry-run          # validate every record, write nothing
+php system/ee/eecli.php caravan:status [<job_id>]
+php system/ee/eecli.php caravan:resume <job_id> [--slice=<seconds>]  # continue an interrupted import
+php system/ee/eecli.php caravan:undo   [--source=<site>] [--force]   # remove everything Caravan created
 ```
 
-`corral:import` options: `--plan=<file>`, `--media-from=<dir>` (a copy of the WordPress uploads
+`caravan:import` options: `--plan=<file>`, `--media-from=<dir>` (a copy of the WordPress uploads
 folder readable from this server), `--batch-size=100`, `--only=structure|members|categories|media|entries`,
 `--dry-run`, `--debug` (memory per batch, stack traces).
 
 Each run writes `report.md`, `report.json` and `redirects.csv` (old URL → channel, URL title,
-entry ID) to `system/user/cache/corral/jobs/<job_id>/`.
+entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 
 ## What the default plan does
 
@@ -72,10 +73,10 @@ plan and the report).
 
 ## How it works
 
-- **Identity map** (`exp_corral_ids`): every object Corral creates or reuses is recorded against
+- **Identity map** (`exp_caravan_ids`): every object Caravan creates or reuses is recorded against
   its WordPress ID. Imports are upserts, so re-running updates in place and never duplicates.
-  Objects Corral only reused (matched members, existing statuses) are never deleted by undo.
-- **Jobs** (`exp_corral_jobs`): phases run in batches from a committed NDJSON byte offset. Each
+  Objects Caravan only reused (matched members, existing statuses) are never deleted by undo.
+- **Jobs** (`exp_caravan_jobs`): phases run in batches from a committed NDJSON byte offset. Each
   record and its identity row are one DB transaction, so a killed import resumes cleanly.
 - **Structure** cannot be transactional (field creation is DDL), so it is idempotent instead and
   adopts objects an interrupted run created. Shepherd's EE schema findings were the guide
@@ -91,23 +92,23 @@ plan and the report).
 Fixtures and how to rebuild them: `tests/fixtures/README.md`.
 
 ```sh
-bash system/user/addons/corral/tests/acceptance-ddev.sh     # ~2 minutes, PASS/FAIL with evidence
+bash system/user/addons/caravan/tests/acceptance-ddev.sh     # ~2 minutes, PASS/FAIL with evidence
 ```
 
 The acceptance run undoes any previous import, then covers the bundle gate, the plan,
 structure, a full import with field-level spot checks, content rewriting, members, idempotency,
-crash + resume (via `CORRAL_DEBUG_DIE_AFTER_RECORDS`, a constant or environment variable),
+crash + resume (via `CARAVAN_DEBUG_DIE_AFTER_RECORDS`, a constant or environment variable),
 locking, the report, undo, memory (with `import-bundles/big-2000.zip` when present) and
-install/uninstall (Corral's tables are saved first and restored, verified).
+install/uninstall (Caravan's tables are saved first and restored, verified).
 
 ## Security notes
 
 - The control panel is for Super Admins only; every page and AJAX action checks it, and EE
   validates the CSRF token on every POST.
 - Server paths (bundles, the WordPress uploads copy) must resolve inside an allowed root: the
-  site root and Corral's cache folder by default, or `$config['corral_import_paths']`.
-- Corral keeps job files (plans, reports, redirect exports) and extracted bundles under
-  `system/user/cache/corral/`, with deny-all `.htaccess` files and random directory names.
+  site root and Caravan's cache folder by default, or `$config['caravan_import_paths']`.
+- Caravan keeps job files (plans, reports, redirect exports) and extracted bundles under
+  `system/user/cache/caravan/`, with deny-all `.htaccess` files and random directory names.
   **On nginx, deny `/system` in the server config** (ExpressionEngine's own recommendation):
   nginx ignores `.htaccess`, and an extracted bundle exported without `--no-pii` contains user
   emails.

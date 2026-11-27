@@ -1,25 +1,25 @@
 <?php
 
-namespace BisonDigital\Corral\Commands;
+namespace BisonDigital\Caravan\Commands;
 
-use BisonDigital\Corral\Import\ImportJob;
-use BisonDigital\Corral\Plan\Plan;
-use BisonDigital\Corral\Plan\PlanConflict;
-use BisonDigital\Corral\Plan\Planner;
+use BisonDigital\Caravan\Import\ImportJob;
+use BisonDigital\Caravan\Plan\Plan;
+use BisonDigital\Caravan\Plan\PlanConflict;
+use BisonDigital\Caravan\Plan\Planner;
 use ExpressionEngine\Cli\Cli;
 
 /**
- * `corral:import <bundle>` — import a bundle according to its plan.
+ * `caravan:import <bundle>` — import a bundle according to its plan.
  */
 class CommandImport extends Cli
 {
-    public $name = 'Corral: import a bundle';
-    public $signature = 'corral:import';
-    public $description = 'Imports a Caravan bundle into ExpressionEngine according to its plan. Re-running updates in place; an interrupted run continues with corral:resume.';
+    public $name = 'Caravan: import a bundle';
+    public $signature = 'caravan:import';
+    public $description = 'Imports a WordPress bundle (from Caravan for WordPress) into ExpressionEngine according to its plan. Re-running updates in place; an interrupted run continues with caravan:resume.';
     public $summary = 'Import a bundle.';
-    public $usage = 'php eecli.php corral:import <bundle.zip|dir> [--plan=<path>] [--media-from=<dir>] [--batch-size=100] [--only=structure|members|categories|media|entries|seo|redirects] [--dry-run] [--slice=<seconds>] [--debug]';
+    public $usage = 'php eecli.php caravan:import <bundle.zip|dir> [--plan=<path>] [--media-from=<dir>] [--batch-size=100] [--only=structure|members|categories|media|entries|seo|redirects] [--dry-run] [--slice=<seconds>] [--debug]';
     public $commandOptions = [
-        'plan:'       => 'Plan file (default: <bundle>.corral-plan.json if it exists, otherwise the default plan).',
+        'plan:'       => 'Plan file (default: <bundle>.caravan-plan.json if it exists, otherwise the default plan).',
         'media-from:' => 'A copy of the WordPress uploads directory, readable from this server.',
         'batch-size:' => 'Records per batch (default 100).',
         'only:'       => 'Run one phase group: structure, members, categories, media, entries, seo or redirects.',
@@ -58,7 +58,7 @@ class CommandImport extends Cli
         }
 
         if ($this->option('--dry-run', false)) {
-            $report = (new \BisonDigital\Corral\Import\DryRun($bundle, $plan, $mediaFrom === null ? null : (string) $mediaFrom))->run();
+            $report = (new \BisonDigital\Caravan\Import\DryRun($bundle, $plan, $mediaFrom === null ? null : (string) $mediaFrom))->run();
             $this->info('Dry run: nothing was written.');
             foreach ($report->toArray()['counts'] as $phase => $counts) {
                 $this->write(sprintf('  %-12s %s', $phase, json_encode($counts)));
@@ -69,9 +69,9 @@ class CommandImport extends Cli
             exit(0);
         }
 
-        $holder = (new \BisonDigital\Corral\Import\Lock())->holder();
+        $holder = (new \BisonDigital\Caravan\Import\Lock())->holder();
         if ($holder !== null) {
-            $this->fail("Another Corral import or undo is running (database connection {$holder}). Wait for it to finish.");
+            $this->fail("Another Caravan import or undo is running (database connection {$holder}). Wait for it to finish.");
         }
 
         try {

@@ -1,13 +1,13 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel\Routes;
+namespace BisonDigital\Caravan\ControlPanel\Routes;
 
-use BisonDigital\Corral\ControlPanel\Page;
+use BisonDigital\Caravan\ControlPanel\Page;
 
 /**
  * The run screen: the browser drives the import in 10-second slices (Slice route) and
  * shows progress. Closing the tab simply stops the calls; the job is then `paused` and
- * can be resumed here or with corral:resume.
+ * can be resumed here or with caravan:resume.
  */
 class Run extends Page
 {
@@ -15,10 +15,10 @@ class Run extends Page
 
     public function process($id = false)
     {
-        $this->boot(lang('corral_run_title'));
+        $this->boot(lang('caravan_run_title'));
         $job = $this->job($id);
-        $this->addBreadcrumb('run/' . $job->id(), lang('corral_run_title'));
-        ee()->cp->load_package_js('corral');
+        $this->addBreadcrumb('run/' . $job->id(), lang('caravan_run_title'));
+        ee()->cp->load_package_js('caravan');
 
         $this->setBody('run', [
             'job'       => $job,
@@ -29,12 +29,12 @@ class Run extends Page
             'reportUrl' => $this->link('report/' . $job->id()),
             'listUrl'   => $this->link(''),
             'strings'   => [
-                'running'  => lang('corral_running'),
-                'paused'   => lang('corral_status_paused'),
-                'finished' => lang('corral_finished'),
-                'failed'   => lang('corral_failed'),
-                'locked'   => lang('corral_locked_elsewhere'),
-                'network'  => lang('corral_network_error'),
+                'running'  => lang('caravan_running'),
+                'paused'   => lang('caravan_status_paused'),
+                'finished' => lang('caravan_finished'),
+                'failed'   => lang('caravan_failed'),
+                'locked'   => lang('caravan_locked_elsewhere'),
+                'network'  => lang('caravan_network_error'),
             ],
         ]);
 

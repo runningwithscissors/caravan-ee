@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Entries, pass 2: fields that reference other entries (relationships, Grids and Fluid
@@ -22,7 +22,7 @@ final class ReferenceResolver
         $this->values = new ValueConverter($ctx);
         foreach ($ctx->plan->channel($type)['field_groups'] ?? [] as $key) {
             foreach ($ctx->plan->fieldGroup($key)['fields'] ?? [] as $spec) {
-                if (\BisonDigital\Corral\Plan\Plan::imports($spec) && ValueConverter::hasReferences($spec)) {
+                if (\BisonDigital\Caravan\Plan\Plan::imports($spec) && ValueConverter::hasReferences($spec)) {
                     $this->specs[] = $spec;
                 }
             }

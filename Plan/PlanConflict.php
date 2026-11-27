@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Plan;
+namespace BisonDigital\Caravan\Plan;
 
 /**
  * The plan cannot be built or applied as asked (for example --existing=fail and the

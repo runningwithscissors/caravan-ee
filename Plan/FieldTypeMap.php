@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Plan;
+namespace BisonDigital\Caravan\Plan;
 
 /**
  * Turns ACF field definitions (schema.json) into EE field specs for the plan.
@@ -118,7 +118,7 @@ final class FieldTypeMap
 
             case 'group':
             case 'clone':
-                // A seamless clone never appears here (Caravan flattens it); a clone with
+                // A seamless clone never appears here (the WordPress export flattens it); a clone with
                 // display "group" behaves like a group.
                 $out = [];
                 foreach ((array) ($def['sub_fields'] ?? []) as $sub) {

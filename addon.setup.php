@@ -1,23 +1,23 @@
 <?php
 
 /**
- * Corral — imports Caravan bundles (WordPress exports) into ExpressionEngine.
+ * Caravan for ExpressionEngine — imports bundles exported by Caravan for WordPress.
  *
- * Names live here, once. EE requires the add-on folder, the `Corral_*` class names and
+ * Names live here, once. EE requires the add-on folder, the `Caravan_*` class names and
  * the language file name to be literal; everything else reads these constants.
  */
-defined('CORRAL_NAME') || define('CORRAL_NAME', 'Corral');
-defined('CORRAL_SLUG') || define('CORRAL_SLUG', 'corral');
-defined('CORRAL_VERSION') || define('CORRAL_VERSION', '0.2.0');
-defined('CORRAL_TABLE_PREFIX') || define('CORRAL_TABLE_PREFIX', 'corral_');
+defined('CARAVAN_NAME') || define('CARAVAN_NAME', 'Caravan');
+defined('CARAVAN_SLUG') || define('CARAVAN_SLUG', 'caravan');
+defined('CARAVAN_VERSION') || define('CARAVAN_VERSION', '0.2.0');
+defined('CARAVAN_TABLE_PREFIX') || define('CARAVAN_TABLE_PREFIX', 'caravan_');
 
 return [
     'author'      => 'Bison Digital',
     'author_url'  => 'https://gobison.digital',
-    'name'        => CORRAL_NAME,
-    'description' => 'Imports Caravan bundles (WordPress exports) into ExpressionEngine: channels, fields, categories, members, files and entries.',
-    'version'     => CORRAL_VERSION,
-    'namespace'   => 'BisonDigital\Corral',
+    'name'        => CARAVAN_NAME,
+    'description' => 'Imports WordPress sites exported by Caravan for WordPress: channels, fields, categories, members, files and entries.',
+    'version'     => CARAVAN_VERSION,
+    'namespace'   => 'BisonDigital\Caravan',
     'settings_exist' => true,
 
     'requires' => [
@@ -26,10 +26,10 @@ return [
     ],
 
     'commands' => [
-        'corral:plan'   => 'BisonDigital\\Corral\\Commands\\CommandPlan',
-        'corral:import' => 'BisonDigital\\Corral\\Commands\\CommandImport',
-        'corral:resume' => 'BisonDigital\\Corral\\Commands\\CommandResume',
-        'corral:status' => 'BisonDigital\\Corral\\Commands\\CommandStatus',
-        'corral:undo'   => 'BisonDigital\\Corral\\Commands\\CommandUndo',
+        'caravan:plan'   => 'BisonDigital\\Caravan\\Commands\\CommandPlan',
+        'caravan:import' => 'BisonDigital\\Caravan\\Commands\\CommandImport',
+        'caravan:resume' => 'BisonDigital\\Caravan\\Commands\\CommandResume',
+        'caravan:status' => 'BisonDigital\\Caravan\\Commands\\CommandStatus',
+        'caravan:undo'   => 'BisonDigital\\Caravan\\Commands\\CommandUndo',
     ],
 ];

@@ -3,16 +3,16 @@
 use ExpressionEngine\Service\Addon\Installer;
 
 /**
- * Installs Corral's tables and its route hook. Uninstalling drops the tables (and stops the
+ * Installs Caravan's tables and its route hook. Uninstalling drops the tables (and stops the
  * redirects) but leaves imported content alone: content belongs to the site (use
- * `corral:undo` first to remove it).
+ * `caravan:undo` first to remove it).
  */
-class Corral_upd extends Installer
+class Caravan_upd extends Installer
 {
     public $has_cp_backend = 'y';
     public $has_publish_fields = 'n';
 
-    // Before Structure's route hook (priority 10): see ext.corral.php.
+    // Before Structure's route hook (priority 10): see ext.caravan.php.
     public $methods = [
         ['hook' => 'core_template_route', 'priority' => 5],
     ];
@@ -31,7 +31,7 @@ class Corral_upd extends Installer
             return false;
         }
         parent::update($current);
-        $this->createTables(); // 0.2.0 adds exp_corral_redirects
+        $this->createTables(); // 0.2.0 adds exp_caravan_redirects
 
         return true;
     }
@@ -41,7 +41,7 @@ class Corral_upd extends Installer
         parent::uninstall();
         ee()->load->dbforge();
         foreach (['ids', 'jobs', 'redirects'] as $table) {
-            ee()->dbforge->drop_table(CORRAL_TABLE_PREFIX . $table);
+            ee()->dbforge->drop_table(CARAVAN_TABLE_PREFIX . $table);
         }
         unset(ee()->db->data_cache['table_names']);
 
@@ -56,7 +56,7 @@ class Corral_upd extends Installer
 
         // Identity map: source object → EE object. The unique key is what makes every
         // import an upsert (re-running never duplicates).
-        if (! ee()->db->table_exists(CORRAL_TABLE_PREFIX . 'ids')) {
+        if (! ee()->db->table_exists(CARAVAN_TABLE_PREFIX . 'ids')) {
             ee()->dbforge->add_field([
                 'id'                => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true],
                 'source_site'       => ['type' => 'VARCHAR', 'constraint' => 191, 'null' => false],
@@ -64,19 +64,19 @@ class Corral_upd extends Installer
                 'source_id'         => ['type' => 'VARCHAR', 'constraint' => 191, 'null' => false],
                 'ee_type'           => ['type' => 'VARCHAR', 'constraint' => 32, 'null' => false],
                 'ee_id'             => ['type' => 'INT', 'unsigned' => true, 'null' => false, 'default' => 0],
-                'created_by_corral' => ['type' => 'TINYINT', 'unsigned' => true, 'null' => false, 'default' => 1],
+                'created_by_caravan' => ['type' => 'TINYINT', 'unsigned' => true, 'null' => false, 'default' => 1],
                 'meta'              => ['type' => 'TEXT', 'null' => true],
                 'updated_at'        => ['type' => 'INT', 'unsigned' => true, 'null' => false, 'default' => 0],
             ]);
             ee()->dbforge->add_key('id', true);
-            ee()->dbforge->create_table(CORRAL_TABLE_PREFIX . 'ids', true);
-            ee()->db->query("ALTER TABLE {$prefix}" . CORRAL_TABLE_PREFIX . "ids
+            ee()->dbforge->create_table(CARAVAN_TABLE_PREFIX . 'ids', true);
+            ee()->db->query("ALTER TABLE {$prefix}" . CARAVAN_TABLE_PREFIX . "ids
                 ADD UNIQUE KEY `source_object` (`source_site`, `kind`, `source_id`),
                 ADD KEY `ee_object` (`ee_type`, `ee_id`)");
         }
 
         // Import jobs: one row per run, state saved after every batch.
-        if (! ee()->db->table_exists(CORRAL_TABLE_PREFIX . 'jobs')) {
+        if (! ee()->db->table_exists(CARAVAN_TABLE_PREFIX . 'jobs')) {
             ee()->dbforge->add_field([
                 'job_id'      => ['type' => 'VARCHAR', 'constraint' => 32, 'null' => false],
                 'source_site' => ['type' => 'VARCHAR', 'constraint' => 191, 'null' => false],
@@ -89,11 +89,11 @@ class Corral_upd extends Installer
                 'updated_at'  => ['type' => 'INT', 'unsigned' => true, 'null' => false, 'default' => 0],
             ]);
             ee()->dbforge->add_key('job_id', true);
-            ee()->dbforge->create_table(CORRAL_TABLE_PREFIX . 'jobs', true);
+            ee()->dbforge->create_table(CARAVAN_TABLE_PREFIX . 'jobs', true);
         }
 
-        // Redirects from old WordPress URLs, served by ext.corral.php.
-        if (! ee()->db->table_exists(CORRAL_TABLE_PREFIX . 'redirects')) {
+        // Redirects from old WordPress URLs, served by ext.caravan.php.
+        if (! ee()->db->table_exists(CARAVAN_TABLE_PREFIX . 'redirects')) {
             ee()->dbforge->add_field([
                 'id'          => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true],
                 'site_id'     => ['type' => 'INT', 'unsigned' => true, 'null' => false, 'default' => 1],
@@ -108,8 +108,8 @@ class Corral_upd extends Installer
                 'created_at'  => ['type' => 'INT', 'unsigned' => true, 'null' => false, 'default' => 0],
             ]);
             ee()->dbforge->add_key('id', true);
-            ee()->dbforge->create_table(CORRAL_TABLE_PREFIX . 'redirects', true);
-            ee()->db->query("ALTER TABLE {$prefix}" . CORRAL_TABLE_PREFIX . "redirects ADD UNIQUE KEY `site_old` (`site_id`, `old_hash`)");
+            ee()->dbforge->create_table(CARAVAN_TABLE_PREFIX . 'redirects', true);
+            ee()->db->query("ALTER TABLE {$prefix}" . CARAVAN_TABLE_PREFIX . "redirects ADD UNIQUE KEY `site_old` (`site_id`, `old_hash`)");
         }
 
         unset(ee()->db->data_cache['table_names']);

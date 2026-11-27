@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Bundle;
+namespace BisonDigital\Caravan\Bundle;
 
 /**
  * Reads an NDJSON file one line at a time from a byte offset.

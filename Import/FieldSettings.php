@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Builds the values for `ee('Model')->make('ChannelField', …)` (and Grid column settings)

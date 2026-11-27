@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Entries, pass 1: one WordPress entry → one EE channel entry (created or updated).
@@ -29,7 +29,7 @@ final class EntryImporter
         $this->values = new ValueConverter($ctx);
         foreach ($this->channelPlan['field_groups'] ?? [] as $key) {
             foreach ($ctx->plan->fieldGroup($key)['fields'] ?? [] as $spec) {
-                if (\BisonDigital\Corral\Plan\Plan::imports($spec)) {
+                if (\BisonDigital\Caravan\Plan\Plan::imports($spec)) {
                     $this->specs[] = $spec;
                 }
             }

@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Turns bundle values into the data each EE fieldtype expects when a ChannelEntry is saved.
@@ -63,7 +63,7 @@ final class ValueConverter
      */
     public function forEntry(array $spec, array $entry, bool $refs): array
     {
-        if (! \BisonDigital\Corral\Plan\Plan::imports($spec)) {
+        if (! \BisonDigital\Caravan\Plan\Plan::imports($spec)) {
             return [];
         }
         $fieldId = $this->ctx->map->eeId('field', $spec['key']);
@@ -275,7 +275,7 @@ final class ValueConverter
             }
             $values = [];
             foreach ($layout['fields'] as $inner) {
-                if (! \BisonDigital\Corral\Plan\Plan::imports($inner)) {
+                if (! \BisonDigital\Caravan\Plan\Plan::imports($inner)) {
                     continue;
                 }
                 $innerId = $this->ctx->map->eeId('field', $inner['key']);

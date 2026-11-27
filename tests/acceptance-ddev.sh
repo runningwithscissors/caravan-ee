@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Corral acceptance run against a DDEV ExpressionEngine 7.5 site (see tests/fixtures/README.md
+# Caravan acceptance run against a DDEV ExpressionEngine 7.5 site (see tests/fixtures/README.md
 # for the fixture bundle and the media copy). Run from anywhere:
 #
-#   bash system/user/addons/corral/tests/acceptance-ddev.sh
+#   bash system/user/addons/caravan/tests/acceptance-ddev.sh
 #
 # Prints PASS/FAIL/INFO lines with evidence and exits non-zero when any check fails.
 # It undoes any previous import first, imports several times, and ends with the fixture
-# imported. The uninstall check saves Corral's two tables first and restores them afterwards
+# imported. The uninstall check saves Caravan's two tables first and restores them afterwards
 # (verified), so the imported content stays undoable.
 set -u
 
@@ -15,10 +15,10 @@ ADDON="$(cd "$HERE/.." && pwd)"
 cd "$ADDON/../../../.."                          # EE root (= DDEV project root)
 
 C=/var/www/html                                  # EE root inside the container
-A=$C/system/user/addons/corral                   # add-on inside the container
-B=system/user/addons/corral/tests/fixtures/caravan-fixture.zip
+A=$C/system/user/addons/caravan                   # add-on inside the container
+B=system/user/addons/caravan/tests/fixtures/caravan-fixture.zip
 MEDIA=$C/import-media
-T=/tmp/corral-acc                                # scratch inside the container
+T=/tmp/caravan-acc                                # scratch inside the container
 BIG=import-bundles/big-2000.zip                  # optional, for the memory check
 
 RESULTS=()
@@ -26,40 +26,40 @@ r() { RESULTS+=("$1"); printf '%-4s %s\n     %s\n' "$1" "$2" "$3"; }
 x() { ddev exec "$@" 2>/dev/null | tr -d '\r'; }
 ee() { ddev exec php system/ee/eecli.php "$@" 2>&1; }
 q() { ddev mysql -N -e "$1" 2>/dev/null | tr -d '\r'; }
-latest_job() { q "SELECT job_id FROM exp_corral_jobs ORDER BY created_at DESC, job_id LIMIT 1"; }
+latest_job() { q "SELECT job_id FROM exp_caravan_jobs ORDER BY created_at DESC, job_id LIMIT 1"; }
 checksums() { x php $A/tests/acceptance/checks.php checksums; }
 
 x "rm -rf $T; mkdir -p $T"
-ee corral:undo --force >/dev/null
-ddev mysql -e "DELETE FROM exp_corral_jobs" 2>/dev/null
-checksums > /tmp/corral-acc-pristine
+ee caravan:undo --force >/dev/null
+ddev mysql -e "DELETE FROM exp_caravan_jobs" 2>/dev/null
+checksums > /tmp/caravan-acc-pristine
 pages_pristine=$(x php $A/tests/acceptance/checks.php site-pages)
 
 # 1. Bundle gate ------------------------------------------------------------------------------
-out=$(ee corral:plan $B --plan=$T/plan.json)
-[[ "$out" == *"Bundle verified"*"content/service | 3"* ]] && r PASS "corral:plan prints site, versions and counts" "$(echo "$out" | sed -n '2,3p' | tr -s ' ' | tr '\n' ';')" || r FAIL "plan summary" "$out"
+out=$(ee caravan:plan $B --plan=$T/plan.json)
+[[ "$out" == *"Bundle verified"*"content/service | 3"* ]] && r PASS "caravan:plan prints site, versions and counts" "$(echo "$out" | sed -n '2,3p' | tr -s ' ' | tr '\n' ';')" || r FAIL "plan summary" "$out"
 
 x php $A/tests/acceptance/checks.php variants $C/$B $T >/dev/null
-tamper=$(ee corral:plan $T/tamper | grep -- '- ')
-v2=$(ee corral:plan $T/v2 | grep -- '- ')
+tamper=$(ee caravan:plan $T/tamper | grep -- '- ')
+v2=$(ee caravan:plan $T/v2 | grep -- '- ')
 [[ "$tamper" == *"content/post.ndjson does not match its checksum"* ]] && r PASS "one changed byte fails verification, naming the file" "$tamper" || r FAIL "tamper" "$tamper"
 [[ "$v2" == *"2.0 is not supported"* ]] && r PASS "format_version 2.0 is refused" "$v2" || r FAIL "version 2.0" "$v2"
 
 # 2. Plan -----------------------------------------------------------------------------------
-checksums > /tmp/corral-acc-before-plan
-ee corral:plan $B --plan=$T/plan.json >/dev/null
-checksums > /tmp/corral-acc-after-plan
+checksums > /tmp/caravan-acc-before-plan
+ee caravan:plan $B --plan=$T/plan.json >/dev/null
+checksums > /tmp/caravan-acc-after-plan
 plan=$(x php $A/tests/acceptance/checks.php plan-summary $T/plan.json)
-if [[ "$plan" == "channels=page,post,service cat_groups=category,post_format,post_tag,service_area acf_groups=1 unassigned=1 fixture_acf_fields=14" ]] && diff -q /tmp/corral-acc-before-plan /tmp/corral-acc-after-plan >/dev/null; then
+if [[ "$plan" == "channels=page,post,service cat_groups=category,post_format,post_tag,service_area acf_groups=1 unassigned=1 fixture_acf_fields=14" ]] && diff -q /tmp/caravan-acc-before-plan /tmp/caravan-acc-after-plan >/dev/null; then
   r PASS "plan: 3 channels, 4 category groups, both ACF groups (clone source unassigned), 14 fixture fields; no DB writes" "$plan; exp_* checksums unchanged"
-else r FAIL "plan" "$plan $(diff /tmp/corral-acc-before-plan /tmp/corral-acc-after-plan | head -3)"; fi
+else r FAIL "plan" "$plan $(diff /tmp/caravan-acc-before-plan /tmp/caravan-acc-after-plan | head -3)"; fi
 
 x php $A/tests/acceptance/checks.php plan-redirects $T/plan.json >/dev/null   # redirects on, services moved
 
 # 3. Structure ------------------------------------------------------------------------------
-ee corral:import $B --plan=$T/plan.json --only=structure >/dev/null
+ee caravan:import $B --plan=$T/plan.json --only=structure >/dev/null
 s1=$(checksums)
-second=$(ee corral:import $B --plan=$T/plan.json --only=structure | grep -E '^\s+structure +\{' )
+second=$(ee caravan:import $B --plan=$T/plan.json --only=structure | grep -E '^\s+structure +\{' )
 s2=$(checksums)
 types=$(q "SELECT GROUP_CONCAT(CONCAT(field_name,':',field_type) ORDER BY field_name) FROM exp_channel_fields WHERE field_name IN ('features','sections','related','contact_name','contact_email','contact_photo','cta_url','cta_title','cta_target','gallery')")
 fluid_groups=$(q "SELECT COUNT(*) FROM exp_field_groups WHERE short_name IN ('sections_text_block','sections_image_block')")
@@ -68,12 +68,12 @@ if [[ "$types" == "contact_email:email_address,contact_name:text,contact_photo:f
 else r FAIL "structure" "types=$types fluid_groups=$fluid_groups second='$second' same=$([[ "$s1" == "$s2" ]] && echo y || echo n)"; fi
 
 # 4. Full import ----------------------------------------------------------------------------
-ee corral:import $B --plan=$T/plan.json --media-from=$MEDIA > /tmp/corral-acc-import.txt
+ee caravan:import $B --plan=$T/plan.json --media-from=$MEDIA > /tmp/caravan-acc-import.txt
 counts=$(q "SELECT GROUP_CONCAT(CONCAT(c.channel_name,'=',(SELECT COUNT(*) FROM exp_channel_titles t WHERE t.channel_id=c.channel_id)) ORDER BY c.channel_name) FROM exp_channels c WHERE c.channel_name IN ('page','post','service')")
 cats=$(q "SELECT GROUP_CONCAT(CONCAT(g.group_name,'=',(SELECT COUNT(*) FROM exp_categories c WHERE c.group_id=g.group_id)) ORDER BY g.group_name) FROM exp_category_groups g")
 boston=$(q "SELECT p.cat_name FROM exp_categories c JOIN exp_categories p ON p.cat_id=c.parent_id WHERE c.cat_name='Boston'")
 sha=$(x php $A/tests/acceptance/checks.php sha $C/$B $C/uploads/wp)
-files=$(q "SELECT COUNT(*) FROM exp_files WHERE model_type='File' AND upload_location_id=(SELECT ee_id FROM exp_corral_ids WHERE kind='upload_dir')")
+files=$(q "SELECT COUNT(*) FROM exp_files WHERE model_type='File' AND upload_location_id=(SELECT ee_id FROM exp_caravan_ids WHERE kind='upload_dir')")
 [[ "$counts" == "page=23,post=59,service=3" ]] && r PASS "entry counts per channel match manifest.counts.content" "$counts" || r FAIL "entry counts" "$counts"
 [[ "$cats" == *"Categories=68"*"Formats=9"*"Service Areas=3"*"Tags=114"* && "$boston" == Northeast ]] && r PASS "categories per taxonomy; Boston's parent is Northeast" "$cats; Boston → $boston" || r FAIL "categories" "$cats boston=$boston"
 [[ "$files" == 37 && "$sha" == "37 ok, 0 bad" ]] && r PASS "37 files registered, every sha256 matches the bundle" "files=$files; $sha" || r FAIL "files" "files=$files $sha"
@@ -88,9 +88,9 @@ if [[ "$(x php $A/tests/acceptance/checks.php table-exists exp_metacraft_entries
     && r PASS "SEO into MetaCraft: resolved title (exact), description, social image; self-canonical and default robots not written; noindex kept; channels enabled with the tab" "web-design: $seo; hello-world robots_index=$hello; rows=$rows; channels enabled=$enabled" \
     || r FAIL "SEO into MetaCraft" "web-design: $seo; hello=$hello rows=$rows enabled=$enabled"
   before=$(q "CHECKSUM TABLE exp_metacraft_entries" | awk '{print $2}')
-  ee corral:import $B --plan=$T/plan.json --only=seo >/dev/null
+  ee caravan:import $B --plan=$T/plan.json --only=seo >/dev/null
   q "UPDATE exp_metacraft_entries m JOIN exp_channel_titles t ON t.entry_id=m.entry_id SET m.title='Edited in EE' WHERE t.url_title='web-design'"
-  ee corral:import $B --plan=$T/plan.json --only=seo >/dev/null
+  ee caravan:import $B --plan=$T/plan.json --only=seo >/dev/null
   kept=$(q "SELECT m.title FROM exp_metacraft_entries m JOIN exp_channel_titles t ON t.entry_id=m.entry_id WHERE t.url_title='web-design'")
   q "UPDATE exp_metacraft_entries m JOIN exp_channel_titles t ON t.entry_id=m.entry_id SET m.title='Web Design Services - My WordPress site' WHERE t.url_title='web-design'"
   after=$(q "CHECKSUM TABLE exp_metacraft_entries" | awk '{print $2}')
@@ -100,16 +100,16 @@ else
 fi
 
 # 4c. Redirects ------------------------------------------------------------------------------
-U=https://corral-ee.ddev.site
+U=https://caravan-ee.ddev.site
 hdr() { curl -sk -o /dev/null -D - "$1" | tr -d '\r' | grep -iE '^(HTTP|location)' | tr '\n' ' '; }
-rrows=$(q "SELECT GROUP_CONCAT(CONCAT(old_path,'>',new_url) ORDER BY old_path) FROM exp_corral_redirects")
+rrows=$(q "SELECT GROUP_CONCAT(CONCAT(old_path,'>',new_url) ORDER BY old_path) FROM exp_caravan_redirects")
 hit=$(hdr "$U/services/web-design/")
-hits=$(q "SELECT hits FROM exp_corral_redirects WHERE old_path='/services/web-design'")
+hits=$(q "SELECT hits FROM exp_caravan_redirects WHERE old_path='/services/web-design'")
 slug=$(hdr "$U/6-1/8-2/")
 cp_=$(hdr "$U/admin.php?/cp/login")
 J=$(latest_job)
-ngx=$(x php $A/tests/acceptance/checks.php nginx-test $C/system/user/cache/corral/jobs/$J/redirects.nginx.conf)
-csv_redirects=$(x "grep -c ',redirect\$' $C/system/user/cache/corral/jobs/$J/redirects.csv")
+ngx=$(x php $A/tests/acceptance/checks.php nginx-test $C/system/user/cache/caravan/jobs/$J/redirects.nginx.conf)
+csv_redirects=$(x "grep -c ',redirect\$' $C/system/user/cache/caravan/jobs/$J/redirects.csv")
 if [[ "$rrows" == "/6-1/8-2>/6-1/text-category-blocks,/services/hosting>/service/hosting,/services/seo-audits>/service/seo-audits,/services/web-design>/service/web-design" && "$hit" == *"301"*"/service/web-design"* && "$hits" -ge 1 && "$slug" == *"301"*"text-category-blocks"* && "$cp_" == *"200"* && "$ngx" == "syntax ok" && "$csv_redirects" == 4 ]]; then
   r PASS "redirects: one 301 per changed final URL (services moved + an old slug), none for unchanged or draft URLs; served over HTTP with hit counts; CP untouched; nginx export valid" "rows: $rrows; GET /services/web-design/ → $hit(hits $hits); CP → $cp_; nginx: $ngx; csv redirect rows: $csv_redirects"
 else r FAIL "redirects" "rows=$rrows hit=$hit hits=$hits slug=$slug cp=$cp_ nginx=$ngx csv=$csv_redirects"; fi
@@ -125,74 +125,74 @@ content=$(x php $A/tests/acceptance/checks.php content $T/dump-clean.json)
 [[ "$content" == "0 upload URLs left, "* ]] && r PASS "body HTML: no WordPress upload URLs; media point at EE files (size variants → originals)" "$content" || r FAIL "content rewrite" "$content"
 
 # 7. Members --------------------------------------------------------------------------------
-authors=$(q "SELECT COUNT(*) FROM exp_channel_titles t LEFT JOIN exp_members m ON m.member_id=t.author_id WHERE t.entry_id IN (SELECT ee_id FROM exp_corral_ids WHERE kind='entry') AND m.member_id IS NULL")
+authors=$(q "SELECT COUNT(*) FROM exp_channel_titles t LEFT JOIN exp_members m ON m.member_id=t.author_id WHERE t.entry_id IN (SELECT ee_id FROM exp_caravan_ids WHERE kind='entry') AND m.member_id IS NULL")
 [[ "$authors" == 0 ]] && r PASS "match-or-assign: every entry has a valid author" "entries without a member: $authors" || r FAIL "authors" "$authors"
 
 # 8. Idempotency -----------------------------------------------------------------------------
-rows() { q "SELECT CONCAT_WS(' ',(SELECT COUNT(*) FROM exp_channel_titles),(SELECT COUNT(*) FROM exp_categories),(SELECT COUNT(*) FROM exp_files),(SELECT COUNT(*) FROM exp_corral_ids),(SELECT COUNT(*) FROM exp_relationships),(SELECT COUNT(*) FROM exp_fluid_field_data))"; }
+rows() { q "SELECT CONCAT_WS(' ',(SELECT COUNT(*) FROM exp_channel_titles),(SELECT COUNT(*) FROM exp_categories),(SELECT COUNT(*) FROM exp_files),(SELECT COUNT(*) FROM exp_caravan_ids),(SELECT COUNT(*) FROM exp_relationships),(SELECT COUNT(*) FROM exp_fluid_field_data))"; }
 before=$(rows)
-again=$(ee corral:import $B --plan=$T/plan.json --media-from=$MEDIA | grep -E '^\s+entries ')
+again=$(ee caravan:import $B --plan=$T/plan.json --media-from=$MEDIA | grep -E '^\s+entries ')
 after=$(rows)
 x "php $A/tests/acceptance/dump-entries.php > $T/dump-again.json"
 same=$(x php $A/tests/acceptance/checks.php same $T/dump-clean.json $T/dump-again.json)
 [[ "$again" != *created* && "$before" == "$after" && "$same" == identical ]] && r PASS "re-import: 0 created, all updated; row counts and entry data identical" "$(echo $again); rows (titles cats files ids rels fluid): $after; dump $same" || r FAIL "idempotency" "$again | $before → $after | $same"
 
-v11=$(ee corral:import $T/v11 --media-from=$MEDIA)
+v11=$(ee caravan:import $T/v11 --media-from=$MEDIA)
 [[ "$v11" == *"Import finished"* && "$v11" != *"created"* ]] && r PASS "a format 1.1 bundle with an unknown key on every record imports fine" "$(echo "$v11" | grep -E '^\s+entries ' | tr -s ' ')" || r FAIL "1.1 bundle" "$(echo "$v11" | tail -3)"
 
 # 9. Resume ---------------------------------------------------------------------------------
-ee corral:undo --force >/dev/null
-crash=$(ddev exec "CORRAL_DEBUG_DIE_AFTER_RECORDS=470 php system/ee/eecli.php corral:import $B --plan=$T/plan.json --media-from=$MEDIA" 2>&1 | grep -c "CORRAL_DEBUG_DIE_AFTER_RECORDS reached")
-J=$(latest_job); mid=$(q "SELECT COUNT(*) FROM exp_corral_ids WHERE kind='entry'"); phase=$(q "SELECT phase FROM exp_corral_jobs WHERE job_id='$J'")
-ee corral:resume $J >/dev/null
+ee caravan:undo --force >/dev/null
+crash=$(ddev exec "CARAVAN_DEBUG_DIE_AFTER_RECORDS=470 php system/ee/eecli.php caravan:import $B --plan=$T/plan.json --media-from=$MEDIA" 2>&1 | grep -c "CARAVAN_DEBUG_DIE_AFTER_RECORDS reached")
+J=$(latest_job); mid=$(q "SELECT COUNT(*) FROM exp_caravan_ids WHERE kind='entry'"); phase=$(q "SELECT phase FROM exp_caravan_jobs WHERE job_id='$J'")
+ee caravan:resume $J >/dev/null
 x "php $A/tests/acceptance/dump-entries.php > $T/dump-resumed.json"
 same=$(x php $A/tests/acceptance/checks.php same $T/dump-clean.json $T/dump-resumed.json)
 dupes=$(q "SELECT COUNT(*) - COUNT(DISTINCT channel_id, url_title) FROM exp_channel_titles")
-[[ "$crash" == 1 && "$same" == identical && "$dupes" == 0 ]] && r PASS "crash mid-entries + corral:resume = clean import, no duplicates" "died in $phase with $mid entries written; resumed; dump $same; duplicate URL titles: $dupes" || r FAIL "resume" "crash=$crash phase=$phase same=$same dupes=$dupes"
+[[ "$crash" == 1 && "$same" == identical && "$dupes" == 0 ]] && r PASS "crash mid-entries + caravan:resume = clean import, no duplicates" "died in $phase with $mid entries written; resumed; dump $same; duplicate URL titles: $dupes" || r FAIL "resume" "crash=$crash phase=$phase same=$same dupes=$dupes"
 
 # 9b. Slices (the control panel's mode): the same import driven by 2-second slices ---------------
-ee corral:undo --force >/dev/null
-first=$(ee corral:import $B --plan=$T/plan.json --media-from=$MEDIA --slice=1 --batch-size=10)
-J=$(latest_job); first_status=$(q "SELECT status FROM exp_corral_jobs WHERE job_id='$J'"); slices=1
-while [[ $slices -lt 120 ]] && ! ee corral:resume $J --slice=1 | grep -qE "Import finished|already finished"; do slices=$((slices+1)); done
-final=$(q "SELECT status FROM exp_corral_jobs WHERE job_id='$J'")
+ee caravan:undo --force >/dev/null
+first=$(ee caravan:import $B --plan=$T/plan.json --media-from=$MEDIA --slice=1 --batch-size=10)
+J=$(latest_job); first_status=$(q "SELECT status FROM exp_caravan_jobs WHERE job_id='$J'"); slices=1
+while [[ $slices -lt 120 ]] && ! ee caravan:resume $J --slice=1 | grep -qE "Import finished|already finished"; do slices=$((slices+1)); done
+final=$(q "SELECT status FROM exp_caravan_jobs WHERE job_id='$J'")
 x "php $A/tests/acceptance/dump-entries.php > $T/dump-slices.json"
 same=$(x php $A/tests/acceptance/checks.php same $T/dump-clean.json $T/dump-slices.json)
 [[ "$first" == *"Slice done"* && "$first_status" == paused && "$final" == finished && "$same" == identical ]] && r PASS "an import driven only by 1-second slices pauses between them and equals a CLI import" "first slice left the job $first_status; $((slices+1)) slices in all; final $final; dump $same" || r FAIL "slices" "first=$first_status final=$final slices=$slices same=$same"
 
 # 10. Lock ----------------------------------------------------------------------------------
-(ddev mysql -N -e "SELECT GET_LOCK('corral_import_db', 0), SLEEP(20)" >/dev/null 2>&1 &)
+(ddev mysql -N -e "SELECT GET_LOCK('caravan_import_db', 0), SLEEP(20)" >/dev/null 2>&1 &)
 sleep 4
-li=$(ee corral:import $B --only=members | grep -c "Another Corral import")
-lr=$(ee corral:resume $J | grep -cE "Another Corral import|already finished")
-lu=$(ee corral:undo --force | grep -c "Another Corral import")
+li=$(ee caravan:import $B --only=members | grep -c "Another Caravan import")
+lr=$(ee caravan:resume $J | grep -cE "Another Caravan import|already finished")
+lu=$(ee caravan:undo --force | grep -c "Another Caravan import")
 [[ "$li" == 1 && "$lu" == 1 ]] && r PASS "while the lock is held, import and undo refuse with a clear message" "import refused: $li, undo refused: $lu, resume of a finished job: $lr" || r FAIL "lock" "import=$li undo=$lu"
 sleep 17
 
 # 11. Report --------------------------------------------------------------------------------
-J=$(latest_job); dir=$C/system/user/cache/corral/jobs/$J
+J=$(latest_job); dir=$C/system/user/cache/caravan/jobs/$J
 md=$(x "grep -c '^## ' $dir/report.md; grep -c 'Links to WordPress pages left in content' $dir/report.md")
 redirects=$(x "tail -n +2 $dir/redirects.csv | wc -l" | tr -d ' ')
 expected=$(x php $A/tests/acceptance/checks.php redirects-expected $C/$B)
 [[ "$redirects" == "$expected" && "$md" == *$'\n'1 ]] && r PASS "report.md lists fallbacks, unresolved references and links left in content; redirects.csv has one row per permalink and old slug" "$(echo $md | cut -d' ' -f1) report sections; redirects.csv rows $redirects (expected $expected)" || r FAIL "report" "md=$md redirects=$redirects expected=$expected"
 
 # 12. Members: match-or-create ----------------------------------------------------------------
-ee corral:undo --force >/dev/null
+ee caravan:undo --force >/dev/null
 x php $A/tests/acceptance/checks.php plan-members $T/plan.json match-or-create >/dev/null
 has_mail=$(x php $A/tests/acceptance/checks.php table-exists exp_email_console_cache)
 mails_before=$([[ "$has_mail" == yes ]] && q "SELECT COUNT(*) FROM exp_email_console_cache" || echo 0)
-ee corral:import $B --plan=$T/plan.json --only=structure >/dev/null; ee corral:import $B --plan=$T/plan.json --only=members >/dev/null
-created=$(q "SELECT GROUP_CONCAT(CONCAT(m.username,'/',IF(m.password LIKE '\$2y\$%' OR LENGTH(m.password) >= 60,'hashed','PLAIN')) ORDER BY m.username) FROM exp_members m JOIN exp_corral_ids i ON i.ee_id=m.member_id AND i.kind='user' AND i.created_by_corral=1")
+ee caravan:import $B --plan=$T/plan.json --only=structure >/dev/null; ee caravan:import $B --plan=$T/plan.json --only=members >/dev/null
+created=$(q "SELECT GROUP_CONCAT(CONCAT(m.username,'/',IF(m.password LIKE '\$2y\$%' OR LENGTH(m.password) >= 60,'hashed','PLAIN')) ORDER BY m.username) FROM exp_members m JOIN exp_caravan_ids i ON i.ee_id=m.member_id AND i.kind='user' AND i.created_by_caravan=1")
 mails_after=$([[ "$has_mail" == yes ]] && q "SELECT COUNT(*) FROM exp_email_console_cache" || echo 0)
 n=$(echo "$created" | tr ',' '\n' | grep -c /hashed)
 [[ "$n" == 3 && "$mails_before" == "$mails_after" ]] && r PASS "match-or-create (--no-pii bundle): 3 members with hashed random passwords, no email sent" "$created (username/password); emails queued: $mails_before → $mails_after" || r FAIL "match-or-create" "$created mails ${mails_before}→${mails_after}"
 
 # 13. Undo ----------------------------------------------------------------------------------
-ee corral:undo --force >/dev/null
-checksums > /tmp/corral-acc-undone
-d=$(diff /tmp/corral-acc-pristine /tmp/corral-acc-undone | grep '^>' | awk '{print $2}' | tr '\n' ' ')
+ee caravan:undo --force >/dev/null
+checksums > /tmp/caravan-acc-undone
+d=$(diff /tmp/caravan-acc-pristine /tmp/caravan-acc-undone | grep '^>' | awk '{print $2}' | tr '\n' ' ')
 left=$(x "ls $C/uploads/wp 2>/dev/null | wc -l" | tr -d ' ')
-left=$((left + $(q "SELECT COUNT(*) FROM exp_corral_redirects")))
+left=$((left + $(q "SELECT COUNT(*) FROM exp_caravan_redirects")))
 reindex_only=$(q "SELECT COUNT(*) FROM exp_config WHERE \`key\`='search_reindex_needed'")
 pages_now=$(x php $A/tests/acceptance/checks.php site-pages)
 other=$(echo "$d" | tr ' ' '\n' | grep -vxE 'db\.exp_config|db\.exp_sites|' | tr '\n' ' ')
@@ -202,10 +202,10 @@ else r FAIL "undo" "differing: $d; files left: $left"; fi
 
 # 14. Memory (informational; needs import-bundles/big-2000.zip, see tests/fixtures/README.md) --
 if [[ -f "$BIG" ]]; then
-  ee corral:import $BIG --only=structure >/dev/null
-  mem=$(ee corral:import $BIG --only=entries --debug | grep 'entries:post' | sed -n '1p;$p' | sed -E 's/.*entries:post +([0-9]+\/[0-9]+).*memory ([0-9.]+ MB), peak ([0-9.]+ MB).*/\1: \2 (peak \3)/' | tr '\n' ' ')
+  ee caravan:import $BIG --only=structure >/dev/null
+  mem=$(ee caravan:import $BIG --only=entries --debug | grep 'entries:post' | sed -n '1p;$p' | sed -E 's/.*entries:post +([0-9]+\/[0-9]+).*memory ([0-9.]+ MB), peak ([0-9.]+ MB).*/\1: \2 (peak \3)/' | tr '\n' ' ')
   r INFO "memory over the 2,000-post bundle (first and last batch)" "$mem"
-  ee corral:undo --force >/dev/null
+  ee caravan:undo --force >/dev/null
 else
   r INFO "memory check skipped" "$BIG not found"
 fi
@@ -214,23 +214,23 @@ fi
 lint=$(x "find $A -name '*.php' -not -path '*/tests/*' -print0 | xargs -0 -n1 php -l | grep -vc '^No syntax errors'")
 [[ "$lint" == 0 ]] && r PASS "php -l clean on every add-on file" "files with errors: $lint" || r FAIL "lint" "$lint"
 
-ee corral:import $B --plan=$T/plan.json --media-from=$MEDIA >/dev/null
+ee caravan:import $B --plan=$T/plan.json --media-from=$MEDIA >/dev/null
 entries=$(q "SELECT COUNT(*) FROM exp_channel_titles")
-ids_before=$(q "SELECT COUNT(*) FROM exp_corral_ids")
-ddev exec -s db "mysqldump db exp_corral_ids exp_corral_jobs exp_corral_redirects > /tmp/corral-acc-tables.sql" 2>/dev/null
-un=$(ee addons:uninstall --addon=corral | tail -1)
-tables=$(q "SHOW TABLES LIKE 'exp_corral%'" | wc -l | tr -d ' '); kept=$(q "SELECT COUNT(*) FROM exp_channel_titles")
-in=$(ee addons:install --addon=corral | tail -1); tables2=$(q "SHOW TABLES LIKE 'exp_corral%'" | wc -l | tr -d ' ')
-ddev exec -s db "mysql db < /tmp/corral-acc-tables.sql && rm -f /tmp/corral-acc-tables.sql" 2>/dev/null
-ids_after=$(q "SELECT COUNT(*) FROM exp_corral_ids")
+ids_before=$(q "SELECT COUNT(*) FROM exp_caravan_ids")
+ddev exec -s db "mysqldump db exp_caravan_ids exp_caravan_jobs exp_caravan_redirects > /tmp/caravan-acc-tables.sql" 2>/dev/null
+un=$(ee addons:uninstall --addon=caravan | tail -1)
+tables=$(q "SHOW TABLES LIKE 'exp_caravan%'" | wc -l | tr -d ' '); kept=$(q "SELECT COUNT(*) FROM exp_channel_titles")
+in=$(ee addons:install --addon=caravan | tail -1); tables2=$(q "SHOW TABLES LIKE 'exp_caravan%'" | wc -l | tr -d ' ')
+ddev exec -s db "mysql db < /tmp/caravan-acc-tables.sql && rm -f /tmp/caravan-acc-tables.sql" 2>/dev/null
+ids_after=$(q "SELECT COUNT(*) FROM exp_caravan_ids")
 if [[ "$ids_after" != "$ids_before" ]]; then
-  r FAIL "restore Corral's tables after the uninstall check" "identity rows before $ids_before, after $ids_after: the imported content is no longer undoable. Rebuild the test site."
+  r FAIL "restore Caravan's tables after the uninstall check" "identity rows before $ids_before, after $ids_after: the imported content is no longer undoable. Rebuild the test site."
 fi
-[[ "$tables" == 0 && "$kept" == "$entries" && "$tables2" == 3 && "$ids_after" == "$ids_before" ]] && r PASS "uninstall drops exp_corral_* and leaves imported content; install recreates them" "$un; corral tables after uninstall: $tables; entries kept: $kept/$entries; after install: $tables2; identity rows restored: $ids_after/$ids_before" || r FAIL "install/uninstall" "tables=$tables kept=$kept/$entries tables2=$tables2"
+[[ "$tables" == 0 && "$kept" == "$entries" && "$tables2" == 3 && "$ids_after" == "$ids_before" ]] && r PASS "uninstall drops exp_caravan_* and leaves imported content; install recreates them" "$un; caravan tables after uninstall: $tables; entries kept: $kept/$entries; after install: $tables2; identity rows restored: $ids_after/$ids_before" || r FAIL "install/uninstall" "tables=$tables kept=$kept/$entries tables2=$tables2"
 
 # Summary ----------------------------------------------------------------------------------
 pass=0; fail=0
 for s in "${RESULTS[@]}"; do case "$s" in PASS) pass=$((pass+1));; FAIL) fail=$((fail+1));; esac; done
 echo; echo "Summary: $pass passed, $fail failed."
-x rm -rf $T; rm -f /tmp/corral-acc-*
+x rm -rf $T; rm -f /tmp/caravan-acc-*
 [[ $fail -eq 0 ]]

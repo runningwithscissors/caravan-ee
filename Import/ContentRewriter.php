@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Rewrites media URLs in imported HTML (rte fields: post bodies and ACF wysiwyg values).

@@ -1,9 +1,9 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel;
+namespace BisonDigital\Caravan\ControlPanel;
 
-use BisonDigital\Corral\Plan\Plan;
-use BisonDigital\Corral\Plan\PlanConflict;
+use BisonDigital\Caravan\Plan\Plan;
+use BisonDigital\Caravan\Plan\PlanConflict;
 
 /**
  * The editable subset of a plan for the control panel: channels (import, short name, title,
@@ -88,7 +88,7 @@ final class PlanForm
         $problems = [];
         foreach ($new->channels() as $c) {
             if ($c['url_pattern'] !== '' && ! str_contains($c['url_pattern'], '{url_title}') && ! str_contains($c['url_pattern'], '{entry_id}')) {
-                $problems[] = sprintf(lang('corral_pattern_needs_token'), $c['name']);
+                $problems[] = sprintf(lang('caravan_pattern_needs_token'), $c['name']);
             }
         }
         if ($problems) {

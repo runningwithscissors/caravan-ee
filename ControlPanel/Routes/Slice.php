@@ -1,10 +1,10 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel\Routes;
+namespace BisonDigital\Caravan\ControlPanel\Routes;
 
-use BisonDigital\Corral\ControlPanel\Page;
-use BisonDigital\Corral\Import\ImportJob;
-use BisonDigital\Corral\Import\JobRunner;
+use BisonDigital\Caravan\ControlPanel\Page;
+use BisonDigital\Caravan\Import\ImportJob;
+use BisonDigital\Caravan\Import\JobRunner;
 
 /**
  * AJAX (POST, CSRF-checked by EE, Super Admin): run one 10-second slice of a job and
@@ -19,16 +19,16 @@ class Slice extends Page
     public function process($id = false)
     {
         ob_start(); // A notice printed by any code below must not corrupt the JSON (json() discards it).
-        ee()->lang->loadfile('corral');
+        ee()->lang->loadfile('caravan');
         self::requireAdmin();
         if (! ee('Request')->isPost()) {
             self::json(['status' => 'error', 'message' => 'POST required'], 405);
         }
         $job = ImportJob::load((string) $id);
         if (! $job) {
-            self::json(['status' => 'error', 'message' => lang('corral_job_not_found')], 404);
+            self::json(['status' => 'error', 'message' => lang('caravan_job_not_found')], 404);
         }
-        \BisonDigital\Corral\Import\Context::bootCli();
+        \BisonDigital\Caravan\Import\Context::bootCli();
         @set_time_limit(60);
 
         $result = $job->finished() ? 'finished' : null;

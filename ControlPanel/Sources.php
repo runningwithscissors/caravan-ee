@@ -1,23 +1,23 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel;
+namespace BisonDigital\Caravan\ControlPanel;
 
-use BisonDigital\Corral\Bundle\BundleReader;
+use BisonDigital\Caravan\Bundle\BundleReader;
 
 /**
  * Where the control panel may read bundles and media from. Server paths must resolve
  * (realpath) under an allowed root, so the import screen can never become a way to read
  * arbitrary files, even for Super Admins.
  *
- * Default roots: the EE site root (base_path) and Corral's cache directory. Override in
- * config.php: $config['corral_import_paths'] = ['/srv/imports', '/var/www/html'];
+ * Default roots: the EE site root (base_path) and Caravan's cache directory. Override in
+ * config.php: $config['caravan_import_paths'] = ['/srv/imports', '/var/www/html'];
  */
 final class Sources
 {
     /** @return string[] */
     public static function roots(): array
     {
-        $configured = ee()->config->item('corral_import_paths');
+        $configured = ee()->config->item('caravan_import_paths');
         $roots = is_array($configured) && $configured ? $configured : [ee()->config->item('base_path') ?: FCPATH, BundleReader::cacheDir()];
         $out = [];
         foreach ($roots as $root) {
@@ -54,10 +54,10 @@ final class Sources
     public static function storeUpload(array $file): string
     {
         if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || ! is_uploaded_file((string) $file['tmp_name'])) {
-            throw new \RuntimeException(lang('corral_upload_failed') . ' (' . (int) ($file['error'] ?? -1) . ')');
+            throw new \RuntimeException(lang('caravan_upload_failed') . ' (' . (int) ($file['error'] ?? -1) . ')');
         }
         if (strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION)) !== 'zip') {
-            throw new \RuntimeException(lang('corral_upload_not_zip'));
+            throw new \RuntimeException(lang('caravan_upload_not_zip'));
         }
         $dir = BundleReader::cacheDir() . '/uploads/' . bin2hex(random_bytes(8));
         if (! mkdir($dir, 0775, true) && ! is_dir($dir)) {
@@ -68,7 +68,7 @@ final class Sources
         $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', basename((string) $file['name']));
         $target = $dir . '/' . $name;
         if (! move_uploaded_file((string) $file['tmp_name'], $target)) {
-            throw new \RuntimeException(lang('corral_upload_failed'));
+            throw new \RuntimeException(lang('caravan_upload_failed'));
         }
 
         return $target;

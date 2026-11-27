@@ -1,18 +1,18 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Phase redirects:{type}: a 301 from every final WordPress URL of an imported entry (its
- * permalink, and each old slug) to the entry's new EE URL, stored in exp_corral_redirects
- * and served by Corral's route extension.
+ * permalink, and each old slug) to the entry's new EE URL, stored in exp_caravan_redirects
+ * and served by Caravan's route extension.
  *
  * - Not final (drafts, ?p= URLs) → skipped.
  * - Old path equal to the new path → skipped ("unchanged"): an EE site that mirrors the
  *   WordPress URLs needs no redirects.
  * - Old path equal to any imported entry's new path → refused: a redirect must never hide a
  *   live page.
- * - Old path already redirected by a row Corral did not create from this source → left
+ * - Old path already redirected by a row Caravan did not create from this source → left
  *   alone, reported as a conflict.
  */
 final class RedirectImporter

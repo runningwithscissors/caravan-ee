@@ -1,7 +1,7 @@
 <?php
 /**
- * Acceptance helper: a canonical JSON dump of everything Corral imported, keyed by
- * WordPress IDs (via exp_corral_ids), so two imports can be compared regardless of EE's
+ * Acceptance helper: a canonical JSON dump of everything Caravan imported, keyed by
+ * WordPress IDs (via exp_caravan_ids), so two imports can be compared regardless of EE's
  * auto-increment IDs. Files become file names, related entries and parents become WordPress
  * IDs, categories become names, Grid and Fluid rows keep their order.
  *
@@ -12,7 +12,7 @@ $db = new mysqli('db', 'db', 'db', 'db');
 $q = fn (string $sql) => $db->query($sql)->fetch_all(MYSQLI_ASSOC);
 
 $wpOf = [];
-foreach ($q("SELECT kind, source_id, ee_id FROM exp_corral_ids WHERE kind IN ('entry','media')") as $r) {
+foreach ($q("SELECT kind, source_id, ee_id FROM exp_caravan_ids WHERE kind IN ('entry','media')") as $r) {
     $wpOf[$r['kind']][(int) $r['ee_id']] = $r['source_id'];
 }
 $files = array_column($q('SELECT file_id, file_name FROM exp_files'), 'file_name', 'file_id');
@@ -34,7 +34,7 @@ foreach ($q('SELECT col_id, field_id, col_name FROM exp_grid_columns') as $c) {
 }
 
 $out = [];
-foreach ($q("SELECT t.entry_id, c.channel_name, t.title, t.url_title, t.status, t.author_id, t.entry_date, t.sticky, t.allow_comments FROM exp_channel_titles t JOIN exp_channels c ON c.channel_id = t.channel_id WHERE t.entry_id IN (SELECT ee_id FROM exp_corral_ids WHERE kind = 'entry') ORDER BY t.entry_id") as $e) {
+foreach ($q("SELECT t.entry_id, c.channel_name, t.title, t.url_title, t.status, t.author_id, t.entry_date, t.sticky, t.allow_comments FROM exp_channel_titles t JOIN exp_channels c ON c.channel_id = t.channel_id WHERE t.entry_id IN (SELECT ee_id FROM exp_caravan_ids WHERE kind = 'entry') ORDER BY t.entry_id") as $e) {
     $id = (int) $e['entry_id'];
     $key = $e['channel_name'] . ':' . $wpOf['entry'][$id];
     unset($e['entry_id']);

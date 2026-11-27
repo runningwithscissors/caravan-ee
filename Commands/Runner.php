@@ -1,13 +1,13 @@
 <?php
 
-namespace BisonDigital\Corral\Commands;
+namespace BisonDigital\Caravan\Commands;
 
-use BisonDigital\Corral\Bundle\BundleInvalid;
-use BisonDigital\Corral\Bundle\BundleReader;
-use BisonDigital\Corral\Import\ImportJob;
-use BisonDigital\Corral\Import\JobRunner;
-use BisonDigital\Corral\Import\Lock;
-use BisonDigital\Corral\Plan\Plan;
+use BisonDigital\Caravan\Bundle\BundleInvalid;
+use BisonDigital\Caravan\Bundle\BundleReader;
+use BisonDigital\Caravan\Import\ImportJob;
+use BisonDigital\Caravan\Import\JobRunner;
+use BisonDigital\Caravan\Import\Lock;
+use BisonDigital\Caravan\Plan\Plan;
 use ExpressionEngine\Cli\Cli;
 
 /**
@@ -33,7 +33,7 @@ final class Runner
             }, fn (string $m) => $cli->write($m), $ctx);
         } catch (\Throwable $e) {
             $cli->error('Import failed: ' . $e->getMessage());
-            $cli->write('The job was kept. Fix the cause, then resume with: php system/ee/eecli.php corral:resume ' . $job->id());
+            $cli->write('The job was kept. Fix the cause, then resume with: php system/ee/eecli.php caravan:resume ' . $job->id());
             if ($debug) {
                 $cli->write($e->getTraceAsString());
             }
@@ -41,10 +41,10 @@ final class Runner
         }
 
         if ($result === JobRunner::LOCKED) {
-            $cli->fail('Another Corral import or undo is running (database connection ' . (new Lock())->holder() . '). Wait for it to finish, then run: php system/ee/eecli.php corral:resume ' . $job->id());
+            $cli->fail('Another Caravan import or undo is running (database connection ' . (new Lock())->holder() . '). Wait for it to finish, then run: php system/ee/eecli.php caravan:resume ' . $job->id());
         }
         if ($result === 'paused') {
-            $cli->info(sprintf('Slice done; the job is paused at %s. Continue with: php system/ee/eecli.php corral:resume %s', $job->currentPhase(), $job->id()));
+            $cli->info(sprintf('Slice done; the job is paused at %s. Continue with: php system/ee/eecli.php caravan:resume %s', $job->currentPhase(), $job->id()));
             exit(0);
         }
 

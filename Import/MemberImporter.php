@@ -1,13 +1,13 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * users.ndjson → EE members, per the plan's member strategy.
  *
  * match-or-assign (default): a user whose email matches a member (case-insensitive) maps
  * to that member; anyone else maps to the fallback member. Both are recorded with
- * created_by_corral = 0, so undo never deletes them.
+ * created_by_caravan = 0, so undo never deletes them.
  *
  * match-or-create: unmatched users become members in the plan's role, with a random
  * password nobody knows (validated, hashed, then discarded) and no notification email.

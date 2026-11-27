@@ -1,14 +1,14 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel\Routes;
+namespace BisonDigital\Caravan\ControlPanel\Routes;
 
-use BisonDigital\Corral\ControlPanel\Page;
-use BisonDigital\Corral\ControlPanel\PlanForm;
-use BisonDigital\Corral\Import\DryRun;
-use BisonDigital\Corral\Import\JobRunner;
-use BisonDigital\Corral\Import\MetaCraft;
-use BisonDigital\Corral\Plan\Plan as PlanFile;
-use BisonDigital\Corral\Plan\PlanConflict;
+use BisonDigital\Caravan\ControlPanel\Page;
+use BisonDigital\Caravan\ControlPanel\PlanForm;
+use BisonDigital\Caravan\Import\DryRun;
+use BisonDigital\Caravan\Import\JobRunner;
+use BisonDigital\Caravan\Import\MetaCraft;
+use BisonDigital\Caravan\Plan\Plan as PlanFile;
+use BisonDigital\Caravan\Plan\PlanConflict;
 
 /**
  * Plan review for a job that has not started: summary tables, the editable subset
@@ -20,27 +20,27 @@ class Plan extends Page
 
     public function process($id = false)
     {
-        $this->boot(lang('corral_review_plan'));
+        $this->boot(lang('caravan_review_plan'));
         $job = $this->job($id);
-        $this->addBreadcrumb('plan/' . $job->id(), lang('corral_review_plan'));
+        $this->addBreadcrumb('plan/' . $job->id(), lang('caravan_review_plan'));
         [$bundle, $plan] = JobRunner::open($job);
         $planned = ($job->state()['status'] ?? '') === 'planned';
         $dry = null;
 
         if (ee('Request')->isPost()) {
             if (! $planned) {
-                show_error(lang('corral_plan_locked'), 409);
+                show_error(lang('caravan_plan_locked'), 409);
             }
             try {
                 $action = (string) ee()->input->post('action');
                 if ($action === 'upload' && ! empty($_FILES['plan_file']['tmp_name']) && is_uploaded_file($_FILES['plan_file']['tmp_name'])) {
                     $raw = json_decode((string) file_get_contents($_FILES['plan_file']['tmp_name']), true);
                     if (! is_array($raw)) {
-                        throw new PlanConflict([lang('corral_plan_not_json')]);
+                        throw new PlanConflict([lang('caravan_plan_not_json')]);
                     }
                     $new = new PlanFile($raw);
                     if ($new->sourceSite() !== $bundle->sourceSite()) {
-                        throw new PlanConflict([lang('corral_plan_other_source')]);
+                        throw new PlanConflict([lang('caravan_plan_other_source')]);
                     }
                     $new->validate();
                 } else {
@@ -57,12 +57,12 @@ class Plan extends Page
                 $plan = $new;
                 if ($action === 'dry_run') {
                     $dry = (new DryRun($bundle, $plan, $job->options()['media_from'] ?? null))->run();
-                    $this->alert('success', lang('corral_dry_run_done'));
+                    $this->alert('success', lang('caravan_dry_run_done'));
                 } else {
-                    $this->alert('success', lang('corral_plan_saved'));
+                    $this->alert('success', lang('caravan_plan_saved'));
                 }
             } catch (PlanConflict $e) {
-                $this->alert('error', lang('corral_plan_invalid'), '<ul><li>' . implode('</li><li>', array_map('htmlspecialchars', $e->problems())) . '</li></ul>');
+                $this->alert('error', lang('caravan_plan_invalid'), '<ul><li>' . implode('</li><li>', array_map('htmlspecialchars', $e->problems())) . '</li></ul>');
             }
         }
 
@@ -91,7 +91,7 @@ class Plan extends Page
         foreach (ee('Model')->get('Role')->fields('role_id', 'name')->all() as $r) {
             $roles[$r->role_id] = $r->name;
         }
-        $uploads = [0 => lang('corral_upload_new') . ' (' . $data['upload_destination']['name'] . ')'];
+        $uploads = [0 => lang('caravan_upload_new') . ' (' . $data['upload_destination']['name'] . ')'];
         foreach (ee('Model')->get('UploadDestination')->filter('site_id', ee()->config->item('site_id'))->filter('module_id', 0)->all() as $u) {
             $uploads[$u->id] = $u->name;
         }

@@ -1,12 +1,12 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
-use BisonDigital\Corral\Bundle\BundleReader;
-use BisonDigital\Corral\Plan\Plan;
+use BisonDigital\Caravan\Bundle\BundleReader;
+use BisonDigital\Caravan\Plan\Plan;
 
 /**
- * `corral:import --dry-run`: validates every record against the plan and writes nothing
+ * `caravan:import --dry-run`: validates every record against the plan and writes nothing
  * (no job, no identity rows, no files). It can run before the structure exists, so it
  * checks the bundle's own consistency rather than EE IDs:
  *

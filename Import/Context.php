@@ -1,9 +1,9 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
-use BisonDigital\Corral\Bundle\BundleReader;
-use BisonDigital\Corral\Plan\Plan;
+use BisonDigital\Caravan\Bundle\BundleReader;
+use BisonDigital\Caravan\Plan\Plan;
 
 /**
  * Everything one import run shares: bundle, plan, identity map, site, options, report.

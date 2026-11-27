@@ -1,9 +1,9 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
- * Corral's own redirects (exp_corral_redirects): path normalization shared by the importer,
+ * Caravan's own redirects (exp_caravan_redirects): path normalization shared by the importer,
  * the route extension and the exports, so a stored path and a requested path always compare
  * the same way.
  */
@@ -11,7 +11,7 @@ final class Redirects
 {
     public static function table(): string
     {
-        return CORRAL_TABLE_PREFIX . 'redirects';
+        return CARAVAN_TABLE_PREFIX . 'redirects';
     }
 
     /**

@@ -1,5 +1,5 @@
 /**
- * Corral control panel: drives imports and undos in server-side slices.
+ * Caravan control panel: drives imports and undos in server-side slices.
  * Each slice is one POST (CSRF token included); the next starts when the previous returns,
  * so closing the tab simply stops the work and the job is left paused.
  */
@@ -15,18 +15,18 @@
     }
 
     // ---------------------------------------------------------------- import run
-    var run = document.querySelector('.corral-run');
+    var run = document.querySelector('.caravan-run');
     if (run) {
         var s = JSON.parse(run.getAttribute('data-strings'));
-        var live = run.querySelector('.corral-live');
-        var counts = run.querySelector('.corral-counts');
+        var live = run.querySelector('.caravan-live');
+        var counts = run.querySelector('.caravan-counts');
         var bar = run.querySelector('.progress-bar .progress');
-        var start = run.querySelector('.corral-start');
-        var report = run.querySelector('.corral-report');
+        var start = run.querySelector('.caravan-start');
+        var report = run.querySelector('.caravan-report');
         var busy = false;
 
         var paint = function (d) {
-            var items = run.querySelectorAll('.corral-phases li');
+            var items = run.querySelectorAll('.caravan-phases li');
             for (var i = 0; i < items.length; i++) {
                 items[i].className = i < d.phase_index ? 'done' : (i === d.phase_index ? 'current' : '');
                 items[i].textContent = items[i].getAttribute('data-phase') + (i < d.phase_index || d.status === 'finished' ? ' ✓' : '');
@@ -87,13 +87,13 @@
     }
 
     // ---------------------------------------------------------------- undo
-    var undo = document.querySelector('.corral-undo');
-    if (undo && undo.querySelector('.corral-undo-start')) {
+    var undo = document.querySelector('.caravan-undo');
+    if (undo && undo.querySelector('.caravan-undo-start')) {
         var us = JSON.parse(undo.getAttribute('data-strings'));
-        var ulive = undo.querySelector('.corral-live');
-        var ulog = undo.querySelector('.corral-log');
-        var button = undo.querySelector('.corral-undo-start');
-        var input = undo.querySelector('#corral-confirm');
+        var ulive = undo.querySelector('.caravan-live');
+        var ulog = undo.querySelector('.caravan-log');
+        var button = undo.querySelector('.caravan-undo-start');
+        var input = undo.querySelector('#caravan-confirm');
 
         var ustep = function () {
             post(undo.getAttribute('data-slice-url'), undo.getAttribute('data-csrf'), {source: undo.getAttribute('data-source'), confirm: input.value}).then(function (d) {

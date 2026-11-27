@@ -1,12 +1,12 @@
 # Fixtures
 
-`caravan-fixture.zip` is a Caravan 0.2.0 bundle (format 1.0) of the Caravan dev site, exported
+`caravan-fixture.zip` is a Caravan for WordPress 0.2.0 bundle (format 1.0) of the WordPress dev site (~/ddev/wordpress-test), exported
 with `--no-pii` so it holds no email addresses:
 
 ```sh
 cd ~/ddev/wordpress-test
-ddev wp caravan export --no-pii --output=/var/www/html/.export-test/corral
-cp .export-test/corral/caravan-*.zip ~/ddev/corral-ee/system/user/addons/corral/tests/fixtures/caravan-fixture.zip
+ddev wp caravan export --no-pii --output=/var/www/html/.export-test/caravan
+cp .export-test/caravan/caravan-*.zip ~/ddev/caravan-ee/system/user/addons/caravan/tests/fixtures/caravan-fixture.zip
 ```
 
 It contains 59 posts, 23 pages and 3 `service` entries (every ACF field type: repeater, group,
@@ -17,19 +17,19 @@ Media files are not in the bundle. For imports, copy the WordPress uploads direc
 EE project (DDEV containers cannot see other projects), and do not commit it:
 
 ```sh
-rsync -a ~/ddev/wordpress-test/wp-content/uploads/ ~/ddev/corral-ee/import-media/
-# then: corral:import … --media-from=/var/www/html/import-media
+rsync -a ~/ddev/wordpress-test/wp-content/uploads/ ~/ddev/caravan-ee/import-media/
+# then: caravan:import … --media-from=/var/www/html/import-media
 ```
 
 ## Memory check bundle (optional, not committed)
 
-Generate 2,000 posts **with content** on the Caravan dev site, export, then delete them so that
+Generate 2,000 posts **with content** on the WordPress dev site, export, then delete them so that
 site returns to its fixture state (59 posts, 23 pages, 3 services):
 
 ```sh
 cd ~/ddev/wordpress-test
 ddev wp post generate --count=2000 --post_content --post_author=2 --format=ids < .export-test/gen-content.html > /tmp/ids.txt
-ddev wp caravan export --no-pii --output=/var/www/html/.export-test/corral-big
+ddev wp caravan export --no-pii --output=/var/www/html/.export-test/caravan-big
 ddev wp post delete $(cat /tmp/ids.txt) --force
-cp .export-test/corral-big/caravan-*.zip ~/ddev/corral-ee/import-bundles/big-2000.zip
+cp .export-test/caravan-big/caravan-*.zip ~/ddev/caravan-ee/import-bundles/big-2000.zip
 ```

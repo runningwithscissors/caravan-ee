@@ -1,9 +1,9 @@
 <?php
 
-use BisonDigital\Corral\Import\Redirects;
+use BisonDigital\Caravan\Import\Redirects;
 
 /**
- * Serves the redirects Corral's imports create (exp_corral_redirects).
+ * Serves the redirects Caravan's imports create (exp_caravan_redirects).
  *
  * Modelled on the ByElenor site add-on's coming-soon gate:
  * - core_template_route only runs for front-end template requests, never for the control
@@ -11,12 +11,12 @@ use BisonDigital\Corral\Import\Redirects;
  * - it runs at priority 5, before Structure's route hook (10), so an old WordPress URL is
  *   redirected before Structure tries to resolve it (import refuses any old path that is a
  *   live page's new URL, so a redirect never hides a page);
- * - $config['corral_redirects'] = 'n' switches serving off without uninstalling.
+ * - $config['caravan_redirects'] = 'n' switches serving off without uninstalling.
  *
  * A hit sends the status and Location headers and ends the request at once: EE's output
  * class would reset a status set through ee()->output (ByElenor's note).
  */
-class Corral_ext
+class Caravan_ext
 {
     public $version;
     public $settings = [];
@@ -24,10 +24,10 @@ class Corral_ext
     public function __construct($settings = [])
     {
         $this->settings = $settings;
-        $this->version = defined('CORRAL_VERSION') ? CORRAL_VERSION : ee('Addon')->get('corral')->getVersion();
+        $this->version = defined('CARAVAN_VERSION') ? CARAVAN_VERSION : ee('Addon')->get('caravan')->getVersion();
     }
 
-    // The hooks are registered by upd.corral.php ($methods). These satisfy EE's extension updater.
+    // The hooks are registered by upd.caravan.php ($methods). These satisfy EE's extension updater.
     public function activate_extension()
     {
         return true;
@@ -47,7 +47,7 @@ class Corral_ext
     {
         $route = ee()->extensions->last_call;
 
-        if (ee()->config->item('corral_redirects') === 'n' || ! Redirects::available()) {
+        if (ee()->config->item('caravan_redirects') === 'n' || ! Redirects::available()) {
             return $route;
         }
 

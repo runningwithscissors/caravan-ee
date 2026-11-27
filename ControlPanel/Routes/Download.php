@@ -1,11 +1,11 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel\Routes;
+namespace BisonDigital\Caravan\ControlPanel\Routes;
 
-use BisonDigital\Corral\ControlPanel\Page;
-use BisonDigital\Corral\Import\ImportJob;
-use BisonDigital\Corral\Import\RedirectExport;
-use BisonDigital\Corral\Import\Redirects;
+use BisonDigital\Caravan\ControlPanel\Page;
+use BisonDigital\Caravan\Import\ImportJob;
+use BisonDigital\Caravan\Import\RedirectExport;
+use BisonDigital\Caravan\Import\Redirects;
 
 /**
  * Downloads, only through the authenticated CP: a job's files (report, redirects, plan) or,
@@ -27,22 +27,22 @@ class Download extends Page
 
     public function process($id = false)
     {
-        ee()->lang->loadfile('corral');
+        ee()->lang->loadfile('caravan');
         self::requireAdmin();
         $file = (string) ee()->input->get('file');
 
         if ($id === 'site') {
             $rows = Redirects::available() ? ee()->db->where('site_id', (int) ee()->config->item('site_id'))->order_by('old_path')->get(Redirects::table())->result_array() : [];
-            $label = 'Redirects managed by ' . CORRAL_NAME;
+            $label = 'Redirects managed by ' . CARAVAN_NAME;
             switch ($file) {
                 case 'nginx':
-                    $this->send('corral-redirects.nginx.conf', 'text/plain', RedirectExport::nginx($rows, $label));
+                    $this->send('caravan-redirects.nginx.conf', 'text/plain', RedirectExport::nginx($rows, $label));
                     // no break: send() exits
                 case 'htaccess':
-                    $this->send('corral-redirects.htaccess', 'text/plain', RedirectExport::apache($rows, $label));
+                    $this->send('caravan-redirects.htaccess', 'text/plain', RedirectExport::apache($rows, $label));
                     // no break
                 default:
-                    $this->send('corral-redirects.csv', 'text/csv', RedirectExport::csv($rows));
+                    $this->send('caravan-redirects.csv', 'text/csv', RedirectExport::csv($rows));
             }
         }
 

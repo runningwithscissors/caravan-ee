@@ -1,13 +1,13 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
- * Source object → EE object, per source site (exp_corral_ids).
+ * Source object → EE object, per source site (exp_caravan_ids).
  *
- * Every object Corral creates or adopts is recorded here, which is what makes an import an
+ * Every object Caravan creates or adopts is recorded here, which is what makes an import an
  * upsert: a record that is already mapped is updated, never created twice. Rows with
- * created_by_corral = 0 are existing EE objects Corral reused (a matched member, an
+ * created_by_caravan = 0 are existing EE objects Caravan reused (a matched member, an
  * existing status); undo never deletes those.
  *
  * Lookups are cached per kind for the life of the object, because entry import resolves
@@ -39,15 +39,15 @@ class IdentityMap
     /**
      * Record (or update) a mapping. Call inside the same transaction as the EE write.
      */
-    public function record(string $kind, string $sourceId, string $eeType, int $eeId, bool $createdByCorral = true, ?array $meta = null): void
+    public function record(string $kind, string $sourceId, string $eeType, int $eeId, bool $createdByCaravan = true, ?array $meta = null): void
     {
-        $table = ee()->db->dbprefix . CORRAL_TABLE_PREFIX . 'ids';
+        $table = ee()->db->dbprefix . CARAVAN_TABLE_PREFIX . 'ids';
         ee()->db->query(
-            "INSERT INTO {$table} (source_site, kind, source_id, ee_type, ee_id, created_by_corral, meta, updated_at)
+            "INSERT INTO {$table} (source_site, kind, source_id, ee_type, ee_id, created_by_caravan, meta, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE ee_type = VALUES(ee_type), ee_id = VALUES(ee_id),
-                 created_by_corral = created_by_corral, meta = VALUES(meta), updated_at = VALUES(updated_at)",
-            [$this->site, $kind, $sourceId, $eeType, $eeId, $createdByCorral ? 1 : 0, $meta === null ? null : json_encode($meta), time()]
+                 created_by_caravan = created_by_caravan, meta = VALUES(meta), updated_at = VALUES(updated_at)",
+            [$this->site, $kind, $sourceId, $eeType, $eeId, $createdByCaravan ? 1 : 0, $meta === null ? null : json_encode($meta), time()]
         );
         if (isset($this->cache[$kind])) {
             $this->cache[$kind][$sourceId] = $eeId;
@@ -55,7 +55,7 @@ class IdentityMap
     }
 
     /**
-     * @return array<int, array{kind: string, source_id: string, ee_type: string, ee_id: int, created_by_corral: int, meta: ?array}>
+     * @return array<int, array{kind: string, source_id: string, ee_type: string, ee_id: int, created_by_caravan: int, meta: ?array}>
      */
     public function rows(?string $kind = null): array
     {
@@ -63,11 +63,11 @@ class IdentityMap
         if ($kind !== null) {
             ee()->db->where('kind', $kind);
         }
-        $rows = ee()->db->order_by('id', 'desc')->get(CORRAL_TABLE_PREFIX . 'ids')->result_array();
+        $rows = ee()->db->order_by('id', 'desc')->get(CARAVAN_TABLE_PREFIX . 'ids')->result_array();
 
         return array_map(static function ($r) {
             $r['ee_id'] = (int) $r['ee_id'];
-            $r['created_by_corral'] = (int) $r['created_by_corral'];
+            $r['created_by_caravan'] = (int) $r['created_by_caravan'];
             $r['meta'] = $r['meta'] === null ? null : json_decode($r['meta'], true);
 
             return $r;
@@ -76,13 +76,13 @@ class IdentityMap
 
     public function forget(string $kind, string $sourceId): void
     {
-        ee()->db->where(['source_site' => $this->site, 'kind' => $kind, 'source_id' => $sourceId])->delete(CORRAL_TABLE_PREFIX . 'ids');
+        ee()->db->where(['source_site' => $this->site, 'kind' => $kind, 'source_id' => $sourceId])->delete(CARAVAN_TABLE_PREFIX . 'ids');
         unset($this->cache[$kind][$sourceId]);
     }
 
     public function forgetAll(): void
     {
-        ee()->db->where('source_site', $this->site)->delete(CORRAL_TABLE_PREFIX . 'ids');
+        ee()->db->where('source_site', $this->site)->delete(CARAVAN_TABLE_PREFIX . 'ids');
         $this->cache = [];
     }
 
@@ -98,7 +98,7 @@ class IdentityMap
             return;
         }
         $this->cache[$kind] = [];
-        $rows = ee()->db->select('source_id, ee_id')->where('source_site', $this->site)->where('kind', $kind)->get(CORRAL_TABLE_PREFIX . 'ids')->result_array();
+        $rows = ee()->db->select('source_id, ee_id')->where('source_site', $this->site)->where('kind', $kind)->get(CARAVAN_TABLE_PREFIX . 'ids')->result_array();
         foreach ($rows as $r) {
             $this->cache[$kind][$r['source_id']] = (int) $r['ee_id'];
         }

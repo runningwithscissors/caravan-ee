@@ -1,10 +1,10 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Whether MetaCraft (Bison Digital's SEO add-on) is installed, so SEO values and entry URLs
- * can go through it. Corral only ever uses MetaCraft's own services.
+ * can go through it. Caravan only ever uses MetaCraft's own services.
  */
 final class MetaCraft
 {

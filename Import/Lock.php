@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * One import (or undo) per site at a time.
@@ -41,6 +41,6 @@ final class Lock
 
     private function name(): string
     {
-        return substr(CORRAL_SLUG . '_import_' . ee()->db->database, 0, 64);
+        return substr(CARAVAN_SLUG . '_import_' . ee()->db->database, 0, 64);
     }
 }

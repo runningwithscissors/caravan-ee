@@ -1,9 +1,9 @@
 <?php
 
-namespace BisonDigital\Corral\Commands;
+namespace BisonDigital\Caravan\Commands;
 
-use BisonDigital\Corral\Bundle\BundleReader;
-use BisonDigital\Corral\Plan\Plan;
+use BisonDigital\Caravan\Bundle\BundleReader;
+use BisonDigital\Caravan\Plan\Plan;
 use ExpressionEngine\Cli\Cli;
 
 /**

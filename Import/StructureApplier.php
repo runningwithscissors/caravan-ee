@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Creates the EE structure the plan describes: statuses, the upload destination, category
@@ -309,7 +309,7 @@ final class StructureApplier
                 $key = $item['spec']['key'] . '/' . $layout['name'];
                 $fieldIds = [];
                 foreach ($layout['fields'] as $inner) {
-                    if (\BisonDigital\Corral\Plan\Plan::imports($inner) && ($id = $this->ctx->map->eeId('field', $inner['key']))) {
+                    if (\BisonDigital\Caravan\Plan\Plan::imports($inner) && ($id = $this->ctx->map->eeId('field', $inner['key']))) {
                         $fieldIds[] = $id;
                     }
                 }
@@ -336,7 +336,7 @@ final class StructureApplier
         foreach ($this->ctx->plan->fieldGroups() as $g) {
             $fieldIds = [];
             foreach ($g['fields'] as $spec) {
-                if (\BisonDigital\Corral\Plan\Plan::imports($spec) && ($id = $this->ctx->map->eeId('field', $spec['key']))) {
+                if (\BisonDigital\Caravan\Plan\Plan::imports($spec) && ($id = $this->ctx->map->eeId('field', $spec['key']))) {
                     $fieldIds[] = $id;
                 }
             }
@@ -398,7 +398,7 @@ final class StructureApplier
      * "/{class}/{field_id}", no expiry) and never drops the entry when a field is deleted;
      * `cache:clear` does not remove it either. Field IDs are reused (after an undo, or a
      * restored database), so a new field would inherit a deleted field's columns, e.g. a
-     * field_dt_N that its table does not have. Forget the entry whenever Corral creates or
+     * field_dt_N that its table does not have. Forget the entry whenever Caravan creates or
      * deletes a field.
      */
     public static function forgetFieldColumns(int $fieldId): void

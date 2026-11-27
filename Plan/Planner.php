@@ -1,16 +1,16 @@
 <?php
 
-namespace BisonDigital\Corral\Plan;
+namespace BisonDigital\Caravan\Plan;
 
-use BisonDigital\Corral\Bundle\BundleReader;
-use BisonDigital\Corral\Import\IdentityMap;
-use BisonDigital\Corral\Import\MetaCraft;
+use BisonDigital\Caravan\Bundle\BundleReader;
+use BisonDigital\Caravan\Import\IdentityMap;
+use BisonDigital\Caravan\Import\MetaCraft;
 
 /**
  * Builds the default plan for a bundle: every mapping decision, written down so it can be
  * reviewed and edited before anything is imported.
  *
- * Reads the EE database (existing names, Corral's identity map) but never writes to it.
+ * Reads the EE database (existing names, Caravan's identity map) but never writes to it.
  * The same bundle on the same site always produces the same plan.
  */
 final class Planner
@@ -27,7 +27,7 @@ final class Planner
     private string $existing;
     private int $siteId;
 
-    /** @var array<string, true> EE field names in use by objects Corral does not own. */
+    /** @var array<string, true> EE field names in use by objects Caravan does not own. */
     private array $foreignFields = [];
     /** @var array<string, true> Names allocated in this plan. */
     private array $allocated = [];
@@ -257,7 +257,7 @@ final class Planner
         ];
 
         $plan = [
-            'corral_plan' => 1,
+            'caravan_plan' => 1,
             'source'      => [
                 'site'           => $this->bundle->sourceSite(),
                 'name'           => (string) ($manifest['site']['name'] ?? ''),
@@ -407,7 +407,7 @@ final class Planner
     }
 
     /**
-     * A unique EE field short name for a hint: not used by a field Corral doesn't own, not
+     * A unique EE field short name for a hint: not used by a field Caravan doesn't own, not
      * reserved, not allocated earlier in this plan.
      */
     private function allocate(string $hint): string
@@ -470,7 +470,7 @@ final class Planner
 
     private function identityRows(string $kind): array
     {
-        return ee()->db->where('source_site', $this->bundle->sourceSite())->where('kind', $kind)->get(CORRAL_TABLE_PREFIX . 'ids')->result_array();
+        return ee()->db->where('source_site', $this->bundle->sourceSite())->where('kind', $kind)->get(CARAVAN_TABLE_PREFIX . 'ids')->result_array();
     }
 
     private function column(string $sql, string $key, string $value): array

@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Import;
+namespace BisonDigital\Caravan\Import;
 
 /**
  * Writes the run's report into the job directory:
@@ -37,7 +37,7 @@ final class ReportWriter
     private function markdown(array $data): string
     {
         $src = $data['source'];
-        $md = '# ' . CORRAL_NAME . " import report\n\n";
+        $md = '# ' . CARAVAN_NAME . " import report\n\n";
         $md .= sprintf("Source: %s (%s), Caravan format %s, exported %s.\n\n", $src['name'] ?? '?', $src['site'] ?? '?', $src['format_version'] ?? '?', $src['generated_at'] ?? '?');
 
         $md .= "## Counts\n\n| Phase | Result | Count |\n|---|---|---:|\n";
@@ -117,8 +117,8 @@ final class ReportWriter
     /**
      * One row per final entry permalink and old slug: old_url, channel, url_title, entry_id,
      * new_url, status (redirect / unchanged / conflict / skipped-not-final / not-created).
-     * When Corral holds redirects for this source, also writes redirects.nginx.conf and
-     * redirects.htaccess from exp_corral_redirects, so they match what Corral serves.
+     * When Caravan holds redirects for this source, also writes redirects.nginx.conf and
+     * redirects.htaccess from exp_caravan_redirects, so they match what Caravan serves.
      *
      * @return int rows written to redirects.csv
      */
@@ -167,8 +167,8 @@ final class ReportWriter
     }
 
     /**
-     * nginx and Apache equivalents of the redirects Corral serves for this source, so a site
-     * can move them into its server configuration and uninstall Corral.
+     * nginx and Apache equivalents of the redirects Caravan serves for this source, so a site
+     * can move them into its server configuration and uninstall Caravan.
      */
     private function serverRules(string $dir): void
     {
@@ -184,7 +184,7 @@ final class ReportWriter
             return;
         }
 
-        $label = 'Redirects from ' . $this->ctx->bundle->sourceSite() . ' (' . CORRAL_NAME . ')';
+        $label = 'Redirects from ' . $this->ctx->bundle->sourceSite() . ' (' . CARAVAN_NAME . ')';
         $nginx = RedirectExport::nginx($rows, $label);
         $apache = RedirectExport::apache($rows, $label);
         file_put_contents($dir . '/redirects.nginx.conf', $nginx);

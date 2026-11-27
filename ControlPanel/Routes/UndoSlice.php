@@ -1,11 +1,11 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel\Routes;
+namespace BisonDigital\Caravan\ControlPanel\Routes;
 
-use BisonDigital\Corral\ControlPanel\Page;
-use BisonDigital\Corral\Import\IdentityMap;
-use BisonDigital\Corral\Import\Lock;
-use BisonDigital\Corral\Import\Undo as UndoService;
+use BisonDigital\Caravan\ControlPanel\Page;
+use BisonDigital\Caravan\Import\IdentityMap;
+use BisonDigital\Caravan\Import\Lock;
+use BisonDigital\Caravan\Import\Undo as UndoService;
 
 /**
  * AJAX (POST, CSRF-checked by EE, Super Admin): one 10-second slice of an undo. The typed
@@ -18,7 +18,7 @@ class UndoSlice extends Page
     public function process($id = false)
     {
         ob_start(); // A notice printed by any code below must not corrupt the JSON (json() discards it).
-        ee()->lang->loadfile('corral');
+        ee()->lang->loadfile('caravan');
         self::requireAdmin();
         if (! ee('Request')->isPost()) {
             self::json(['status' => 'error', 'message' => 'POST required'], 405);
@@ -27,10 +27,10 @@ class UndoSlice extends Page
         $typed = trim((string) ee()->input->post('confirm'));
         $host = (string) parse_url($source, PHP_URL_HOST);
         if ($host === '' || ! hash_equals(strtolower($host), strtolower($typed))) {
-            self::json(['status' => 'error', 'message' => lang('corral_undo_type_host')], 400);
+            self::json(['status' => 'error', 'message' => lang('caravan_undo_type_host')], 400);
         }
 
-        \BisonDigital\Corral\Import\Context::bootCli();
+        \BisonDigital\Caravan\Import\Context::bootCli();
         $lock = new Lock();
         if (! $lock->acquire()) {
             self::json(['status' => 'locked']);

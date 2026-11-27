@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Bundle;
+namespace BisonDigital\Caravan\Bundle;
 
 /**
  * Opens a Caravan bundle (.zip or extracted directory), verifies it, and hands out its
@@ -12,7 +12,7 @@ namespace BisonDigital\Corral\Bundle;
  * - every file in `manifest.files` exists and matches its sha256;
  * - no file is present that the manifest does not list.
  *
- * Zips are extracted under system/user/cache/corral/bundles/{hash}/, keyed by the zip's own
+ * Zips are extracted under system/user/cache/caravan/bundles/{hash}/, keyed by the zip's own
  * sha256 so plan and import reuse one extraction. The bundle is read-only input: nothing
  * here ever writes into the extracted directory after extraction.
  */
@@ -140,7 +140,7 @@ class BundleReader
             $problems[] = sprintf(
                 'format_version %s is not supported: this version of %s reads %d.x bundles only',
                 $version,
-                CORRAL_NAME,
+                CARAVAN_NAME,
                 self::SUPPORTED_MAJOR
             );
         }
@@ -228,17 +228,17 @@ class BundleReader
         return $dir;
     }
 
-    /** Corral's working directory: system/user/cache/corral (not web-served). */
+    /** Caravan's working directory: system/user/cache/caravan (not web-served). */
     public static function cacheDir(): string
     {
-        return rtrim(PATH_CACHE, '/') . '/' . CORRAL_SLUG;
+        return rtrim(PATH_CACHE, '/') . '/' . CARAVAN_SLUG;
     }
 
     /**
-     * Keep a Corral directory out of web reach where the server honours it: an empty
+     * Keep a Caravan directory out of web reach where the server honours it: an empty
      * index.html (no listing) and a deny-all .htaccess (Apache). nginx ignores .htaccess:
      * there, /system must be denied in the server config (ExpressionEngine's own advice),
-     * and Corral's job and bundle directory names are random so they cannot be guessed.
+     * and Caravan's job and bundle directory names are random so they cannot be guessed.
      */
     public static function guard(string $dir): void
     {

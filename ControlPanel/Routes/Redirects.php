@@ -1,19 +1,19 @@
 <?php
 
-namespace BisonDigital\Corral\ControlPanel\Routes;
+namespace BisonDigital\Caravan\ControlPanel\Routes;
 
-use BisonDigital\Corral\ControlPanel\Page;
-use BisonDigital\Corral\Import\Redirects as RedirectTable;
+use BisonDigital\Caravan\ControlPanel\Page;
+use BisonDigital\Caravan\Import\Redirects as RedirectTable;
 
-/** The redirects Corral serves: list, search, bulk delete, and server-rule downloads. */
+/** The redirects Caravan serves: list, search, bulk delete, and server-rule downloads. */
 class Redirects extends Page
 {
     protected $route_path = 'redirects';
 
     public function process($id = false)
     {
-        $this->boot(lang('corral_nav_redirects'));
-        $this->addBreadcrumb('redirects', lang('corral_nav_redirects'));
+        $this->boot(lang('caravan_nav_redirects'));
+        $this->addBreadcrumb('redirects', lang('caravan_nav_redirects'));
         $siteId = (int) ee()->config->item('site_id');
         $table = RedirectTable::table();
 
@@ -21,8 +21,8 @@ class Redirects extends Page
             $ids = array_values(array_filter(array_map('intval', (array) ee()->input->post('selection'))));
             if ($ids) {
                 ee()->db->where('site_id', $siteId)->where_in('id', $ids)->delete($table);
-                ee()->db->where('kind', 'redirect')->where_in('ee_id', $ids)->delete(CORRAL_TABLE_PREFIX . 'ids');
-                $this->deferAlert('success', sprintf(lang('corral_redirects_deleted'), count($ids)));
+                ee()->db->where('kind', 'redirect')->where_in('ee_id', $ids)->delete(CARAVAN_TABLE_PREFIX . 'ids');
+                $this->deferAlert('success', sprintf(lang('caravan_redirects_deleted'), count($ids)));
             }
             ee()->functions->redirect($this->link('redirects'));
         }
@@ -42,8 +42,8 @@ class Redirects extends Page
         $rows = ee()->db->order_by('old_path')->limit($perPage, ($page - 1) * $perPage)->get()->result_array();
 
         $cpTable = ee('CP/Table', ['sortable' => false, 'autosort' => false]);
-        $cpTable->setColumns(['corral_col_old', 'corral_col_new', 'corral_col_status', 'corral_col_hits', 'corral_col_last_hit', 'corral_col_source', ['type' => \ExpressionEngine\Library\CP\Table::COL_CHECKBOX]]);
-        $cpTable->setNoResultsText('corral_no_redirects');
+        $cpTable->setColumns(['caravan_col_old', 'caravan_col_new', 'caravan_col_status', 'caravan_col_hits', 'caravan_col_last_hit', 'caravan_col_source', ['type' => \ExpressionEngine\Library\CP\Table::COL_CHECKBOX]]);
+        $cpTable->setNoResultsText('caravan_no_redirects');
         $data = [];
         foreach ($rows as $r) {
             $data[] = [
@@ -58,11 +58,11 @@ class Redirects extends Page
         }
         $cpTable->setData($data);
 
-        $base = ee('CP/URL')->make('addons/settings/corral/redirects', $search !== '' ? ['search' => $search] : []);
+        $base = ee('CP/URL')->make('addons/settings/caravan/redirects', $search !== '' ? ['search' => $search] : []);
         $pagination = ee('CP/Pagination', $total)->perPage($perPage)->currentPage($page)->render($base);
 
         $this->setBody('redirects', [
-            'table'      => $cpTable->viewData(ee('CP/URL')->make('addons/settings/corral/redirects')),
+            'table'      => $cpTable->viewData(ee('CP/URL')->make('addons/settings/caravan/redirects')),
             'pagination' => $pagination,
             'total'      => $total,
             'search'     => $search,
@@ -72,7 +72,7 @@ class Redirects extends Page
                 'nginx'    => $this->link('download/site', ['file' => 'nginx']),
                 '.htaccess'=> $this->link('download/site', ['file' => 'htaccess']),
             ],
-            'serving'    => ee()->config->item('corral_redirects') !== 'n',
+            'serving'    => ee()->config->item('caravan_redirects') !== 'n',
         ]);
 
         return $this;

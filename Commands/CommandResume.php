@@ -1,21 +1,21 @@
 <?php
 
-namespace BisonDigital\Corral\Commands;
+namespace BisonDigital\Caravan\Commands;
 
-use BisonDigital\Corral\Import\ImportJob;
-use BisonDigital\Corral\Plan\Plan;
+use BisonDigital\Caravan\Import\ImportJob;
+use BisonDigital\Caravan\Plan\Plan;
 use ExpressionEngine\Cli\Cli;
 
 /**
- * `corral:resume <job_id>` — continue a failed or interrupted import where it stopped.
+ * `caravan:resume <job_id>` — continue a failed or interrupted import where it stopped.
  */
 class CommandResume extends Cli
 {
-    public $name = 'Corral: resume an import';
-    public $signature = 'corral:resume';
+    public $name = 'Caravan: resume an import';
+    public $signature = 'caravan:resume';
     public $description = 'Continues a failed or interrupted import from its last committed batch, with the same plan and options.';
     public $summary = 'Resume an interrupted import.';
-    public $usage = 'php eecli.php corral:resume <job_id> [--slice=<seconds>] [--debug]';
+    public $usage = 'php eecli.php caravan:resume <job_id> [--slice=<seconds>] [--debug]';
     public $commandOptions = [
         'slice:'      => 'Run one slice of at most this many seconds, then pause (resume continues).',
         'debug' => 'Print memory use per batch, and stack traces on failure.',
@@ -26,7 +26,7 @@ class CommandResume extends Cli
         $id = (string) $this->getFirstUnnamedArgument(null, null, true);
         $job = ImportJob::load($id);
         if (! $job) {
-            $this->fail("No import job {$id}. List jobs with: php system/ee/eecli.php corral:status");
+            $this->fail("No import job {$id}. List jobs with: php system/ee/eecli.php caravan:status");
         }
         if ($job->finished()) {
             $this->info('That import already finished.');

@@ -1,6 +1,6 @@
 <?php
 
-namespace BisonDigital\Corral\Bundle;
+namespace BisonDigital\Caravan\Bundle;
 
 /**
  * The bundle failed verification. Carries every problem found, not just the first.

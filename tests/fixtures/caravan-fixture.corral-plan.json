@@ -1,0 +1,860 @@
+{
+    "corral_plan": 1,
+    "source": {
+        "site": "https://wordpress-test.ddev.site",
+        "name": "My WordPress site",
+        "format_version": "1.0",
+        "generated_at": "2026-11-26T23:04:42Z",
+        "timezone": "+00:00",
+        "no_pii": true
+    },
+    "options": {
+        "existing": "reuse"
+    },
+    "statuses": {
+        "draft": "draft",
+        "future": "open",
+        "publish": "open"
+    },
+    "members": {
+        "strategy": "match-or-assign",
+        "fallback_member_id": 1,
+        "role_id": 5
+    },
+    "upload_destination": {
+        "name": "WordPress uploads",
+        "server_path": "{base_path}uploads/wp/",
+        "url": "{base_url}uploads/wp/",
+        "reuse_existing_id": null
+    },
+    "category_groups": [
+        {
+            "taxonomy": "category",
+            "name": "Categories",
+            "hierarchical": true,
+            "terms": 68,
+            "reuse_existing_id": null,
+            "import": true
+        },
+        {
+            "taxonomy": "post_format",
+            "name": "Formats",
+            "hierarchical": false,
+            "terms": 9,
+            "reuse_existing_id": null,
+            "import": true
+        },
+        {
+            "taxonomy": "post_tag",
+            "name": "Tags",
+            "hierarchical": false,
+            "terms": 114,
+            "reuse_existing_id": null,
+            "import": true
+        },
+        {
+            "taxonomy": "service_area",
+            "name": "Service Areas",
+            "hierarchical": true,
+            "terms": 3,
+            "reuse_existing_id": null,
+            "import": true
+        }
+    ],
+    "channels": [
+        {
+            "post_type": "page",
+            "name": "page",
+            "title": "Pages",
+            "entries": 23,
+            "statuses": {
+                "draft": 1,
+                "publish": 22
+            },
+            "reuse_existing_id": null,
+            "import": true,
+            "category_groups": [],
+            "field_groups": [
+                "core:page",
+                "group_caravan_fixture"
+            ],
+            "field_group_reasons": {
+                "group_caravan_fixture": "location rule: post type"
+            }
+        },
+        {
+            "post_type": "post",
+            "name": "post",
+            "title": "Posts",
+            "entries": 59,
+            "statuses": {
+                "draft": 1,
+                "future": 1,
+                "publish": 57
+            },
+            "reuse_existing_id": null,
+            "import": true,
+            "category_groups": [
+                "category",
+                "post_format",
+                "post_tag"
+            ],
+            "field_groups": [
+                "core:post"
+            ],
+            "field_group_reasons": []
+        },
+        {
+            "post_type": "service",
+            "name": "service",
+            "title": "Services",
+            "entries": 3,
+            "statuses": {
+                "publish": 3
+            },
+            "reuse_existing_id": null,
+            "import": true,
+            "category_groups": [
+                "service_area"
+            ],
+            "field_groups": [
+                "core:service",
+                "group_caravan_fixture"
+            ],
+            "field_group_reasons": {
+                "group_caravan_fixture": "location rule: post type"
+            }
+        }
+    ],
+    "field_groups": [
+        {
+            "key": "group_caravan_fixture",
+            "origin": "acf",
+            "title": "Caravan Fixture Fields",
+            "short_name": "caravan_fixture",
+            "active": true,
+            "fields": [
+                {
+                    "key": "group_caravan_fixture/subtitle",
+                    "label": "Subtitle",
+                    "acf_type": "text",
+                    "acf_key": "field_sb_subtitle",
+                    "source": {
+                        "path": [
+                            "subtitle"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "Short line under the title.",
+                    "fallback": null,
+                    "name": "subtitle",
+                    "type": "text",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/body",
+                    "label": "Body",
+                    "acf_type": "wysiwyg",
+                    "acf_key": "field_sb_body",
+                    "source": {
+                        "path": [
+                            "body"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "body",
+                    "type": "rte",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/hero_image",
+                    "label": "Hero image",
+                    "acf_type": "image",
+                    "acf_key": "field_sb_hero_image",
+                    "source": {
+                        "path": [
+                            "hero_image"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "hero_image",
+                    "type": "file",
+                    "settings": {
+                        "content_type": "image"
+                    }
+                },
+                {
+                    "key": "group_caravan_fixture/gallery",
+                    "label": "Gallery",
+                    "acf_type": "gallery",
+                    "acf_key": "field_sb_gallery",
+                    "source": {
+                        "path": [
+                            "gallery"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "gallery",
+                    "type": "file_grid",
+                    "settings": {
+                        "max": 12
+                    }
+                },
+                {
+                    "key": "group_caravan_fixture/featured",
+                    "label": "Featured",
+                    "acf_type": "true_false",
+                    "acf_key": "field_sb_featured",
+                    "source": {
+                        "path": [
+                            "featured"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "featured",
+                    "type": "toggle",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/tier",
+                    "label": "Tier",
+                    "acf_type": "select",
+                    "acf_key": "field_sb_tier",
+                    "source": {
+                        "path": [
+                            "tier"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "tier",
+                    "type": "select",
+                    "settings": {
+                        "choices": {
+                            "basic": "Basic",
+                            "standard": "Standard",
+                            "premium": "Premium"
+                        }
+                    }
+                },
+                {
+                    "key": "group_caravan_fixture/launch_date",
+                    "label": "Launch date",
+                    "acf_type": "date_picker",
+                    "acf_key": "field_sb_launch_date",
+                    "source": {
+                        "path": [
+                            "launch_date"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "launch_date",
+                    "type": "date",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/cta#url",
+                    "label": "Call to action URL",
+                    "acf_type": "link",
+                    "acf_key": "field_sb_cta",
+                    "source": {
+                        "path": [
+                            "cta"
+                        ],
+                        "part": "url"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "cta_url",
+                    "type": "url",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/cta#title",
+                    "label": "Call to action Title",
+                    "acf_type": "link",
+                    "acf_key": "field_sb_cta",
+                    "source": {
+                        "path": [
+                            "cta"
+                        ],
+                        "part": "title"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "cta_title",
+                    "type": "text",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/cta#target",
+                    "label": "Call to action Target",
+                    "acf_type": "link",
+                    "acf_key": "field_sb_cta",
+                    "source": {
+                        "path": [
+                            "cta"
+                        ],
+                        "part": "target"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "cta_target",
+                    "type": "text",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/related",
+                    "label": "Related content",
+                    "acf_type": "relationship",
+                    "acf_key": "field_sb_related",
+                    "source": {
+                        "path": [
+                            "related"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "related",
+                    "type": "relationship",
+                    "settings": {
+                        "post_types": [
+                            "service",
+                            "page",
+                            "post"
+                        ],
+                        "multiple": true,
+                        "max": 5
+                    }
+                },
+                {
+                    "key": "group_caravan_fixture/contact.name",
+                    "label": "Name",
+                    "acf_type": "text",
+                    "acf_key": "field_sb_contact_name",
+                    "source": {
+                        "path": [
+                            "contact",
+                            "name"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "contact_name",
+                    "type": "text",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/contact.email",
+                    "label": "Email",
+                    "acf_type": "email",
+                    "acf_key": "field_sb_contact_email",
+                    "source": {
+                        "path": [
+                            "contact",
+                            "email"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "contact_email",
+                    "type": "email_address",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/contact.photo",
+                    "label": "Photo",
+                    "acf_type": "image",
+                    "acf_key": "field_sb_contact_photo",
+                    "source": {
+                        "path": [
+                            "contact",
+                            "photo"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "contact_photo",
+                    "type": "file",
+                    "settings": {
+                        "content_type": "image"
+                    }
+                },
+                {
+                    "key": "group_caravan_fixture/features",
+                    "label": "Features",
+                    "acf_type": "repeater",
+                    "acf_key": "field_sb_features",
+                    "source": {
+                        "path": [
+                            "features"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "features",
+                    "type": "grid",
+                    "settings": {
+                        "min_rows": 0,
+                        "max_rows": 0
+                    },
+                    "columns": [
+                        {
+                            "label": "Label",
+                            "acf_type": "text",
+                            "acf_key": "field_sb_feature_label",
+                            "source": {
+                                "path": [
+                                    "label"
+                                ]
+                            },
+                            "required": false,
+                            "instructions": "",
+                            "fallback": null,
+                            "name": "label",
+                            "type": "text",
+                            "settings": []
+                        },
+                        {
+                            "label": "Included",
+                            "acf_type": "true_false",
+                            "acf_key": "field_sb_feature_included",
+                            "source": {
+                                "path": [
+                                    "included"
+                                ]
+                            },
+                            "required": false,
+                            "instructions": "",
+                            "fallback": null,
+                            "name": "included",
+                            "type": "toggle",
+                            "settings": []
+                        }
+                    ]
+                },
+                {
+                    "key": "group_caravan_fixture/badge_text",
+                    "label": "Badge text",
+                    "acf_type": "text",
+                    "acf_key": "field_sb_badge_field_sb_badge_text",
+                    "source": {
+                        "path": [
+                            "badge_text"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "badge_text",
+                    "type": "text",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/badge_color",
+                    "label": "Badge colour",
+                    "acf_type": "color_picker",
+                    "acf_key": "field_sb_badge_field_sb_badge_color",
+                    "source": {
+                        "path": [
+                            "badge_color"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "badge_color",
+                    "type": "colorpicker",
+                    "settings": []
+                },
+                {
+                    "key": "group_caravan_fixture/sections",
+                    "label": "Sections",
+                    "acf_type": "flexible_content",
+                    "acf_key": "field_sb_sections",
+                    "source": {
+                        "path": [
+                            "sections"
+                        ]
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "fallback": null,
+                    "name": "sections",
+                    "type": "fluid_field",
+                    "settings": [],
+                    "layouts": [
+                        {
+                            "name": "text_block",
+                            "label": "Text block",
+                            "group": {
+                                "short_name": "sections_text_block",
+                                "title": "Sections: Text block"
+                            },
+                            "fields": [
+                                {
+                                    "key": "group_caravan_fixture/sections/text_block/heading",
+                                    "label": "Heading",
+                                    "acf_type": "text",
+                                    "acf_key": "field_sb_tb_heading",
+                                    "source": {
+                                        "path": [
+                                            "heading"
+                                        ]
+                                    },
+                                    "required": false,
+                                    "instructions": "",
+                                    "fallback": null,
+                                    "name": "sections_text_block_heading",
+                                    "type": "text",
+                                    "settings": []
+                                },
+                                {
+                                    "key": "group_caravan_fixture/sections/text_block/text",
+                                    "label": "Text",
+                                    "acf_type": "wysiwyg",
+                                    "acf_key": "field_sb_tb_text",
+                                    "source": {
+                                        "path": [
+                                            "text"
+                                        ]
+                                    },
+                                    "required": false,
+                                    "instructions": "",
+                                    "fallback": null,
+                                    "name": "sections_text_block_text",
+                                    "type": "rte",
+                                    "settings": []
+                                }
+                            ]
+                        },
+                        {
+                            "name": "image_block",
+                            "label": "Image block",
+                            "group": {
+                                "short_name": "sections_image_block",
+                                "title": "Sections: Image block"
+                            },
+                            "fields": [
+                                {
+                                    "key": "group_caravan_fixture/sections/image_block/image",
+                                    "label": "Image",
+                                    "acf_type": "image",
+                                    "acf_key": "field_sb_ib_image",
+                                    "source": {
+                                        "path": [
+                                            "image"
+                                        ]
+                                    },
+                                    "required": false,
+                                    "instructions": "",
+                                    "fallback": null,
+                                    "name": "sections_image_block_image",
+                                    "type": "file",
+                                    "settings": {
+                                        "content_type": "image"
+                                    }
+                                },
+                                {
+                                    "key": "group_caravan_fixture/sections/image_block/caption",
+                                    "label": "Caption",
+                                    "acf_type": "text",
+                                    "acf_key": "field_sb_ib_caption",
+                                    "source": {
+                                        "path": [
+                                            "caption"
+                                        ]
+                                    },
+                                    "required": false,
+                                    "instructions": "",
+                                    "fallback": null,
+                                    "name": "sections_image_block_caption",
+                                    "type": "text",
+                                    "settings": []
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "key": "core:page",
+            "origin": "core",
+            "title": "Pages (WordPress)",
+            "short_name": "page_wordpress",
+            "active": true,
+            "fields": [
+                {
+                    "key": "core:page/content",
+                    "name": "page_body",
+                    "label": "Pages body",
+                    "type": "rte",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "content",
+                        "content_source": "rendered"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": [],
+                    "fallback": null
+                },
+                {
+                    "key": "core:page/content_raw",
+                    "name": "page_wp_raw",
+                    "label": "Pages WordPress source",
+                    "type": "textarea",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "content_raw"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": {
+                        "hidden": true
+                    },
+                    "fallback": null
+                },
+                {
+                    "key": "core:page/parent",
+                    "name": "page_parent",
+                    "label": "Parent",
+                    "type": "relationship",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "parent"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": {
+                        "post_types": [
+                            "page"
+                        ],
+                        "multiple": false,
+                        "max": 1
+                    },
+                    "fallback": null
+                }
+            ]
+        },
+        {
+            "key": "core:post",
+            "origin": "core",
+            "title": "Posts (WordPress)",
+            "short_name": "post_wordpress",
+            "active": true,
+            "fields": [
+                {
+                    "key": "core:post/content",
+                    "name": "post_body",
+                    "label": "Posts body",
+                    "type": "rte",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "content",
+                        "content_source": "rendered"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": [],
+                    "fallback": null
+                },
+                {
+                    "key": "core:post/content_raw",
+                    "name": "post_wp_raw",
+                    "label": "Posts WordPress source",
+                    "type": "textarea",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "content_raw"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": {
+                        "hidden": true
+                    },
+                    "fallback": null
+                },
+                {
+                    "key": "core:post/excerpt",
+                    "name": "post_excerpt",
+                    "label": "Excerpt",
+                    "type": "textarea",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "excerpt"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": [],
+                    "fallback": null
+                },
+                {
+                    "key": "core:post/featured_media",
+                    "name": "post_featured_image",
+                    "label": "Featured image",
+                    "type": "file",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "featured_media"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": {
+                        "content_type": "image"
+                    },
+                    "fallback": null
+                }
+            ]
+        },
+        {
+            "key": "core:service",
+            "origin": "core",
+            "title": "Services (WordPress)",
+            "short_name": "service_wordpress",
+            "active": true,
+            "fields": [
+                {
+                    "key": "core:service/content",
+                    "name": "service_body",
+                    "label": "Services body",
+                    "type": "rte",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "content",
+                        "content_source": "rendered"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": [],
+                    "fallback": null
+                },
+                {
+                    "key": "core:service/content_raw",
+                    "name": "service_wp_raw",
+                    "label": "Services WordPress source",
+                    "type": "textarea",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "content_raw"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": {
+                        "hidden": true
+                    },
+                    "fallback": null
+                },
+                {
+                    "key": "core:service/excerpt",
+                    "name": "service_excerpt",
+                    "label": "Excerpt",
+                    "type": "textarea",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "excerpt"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": [],
+                    "fallback": null
+                },
+                {
+                    "key": "core:service/featured_media",
+                    "name": "service_featured_image",
+                    "label": "Featured image",
+                    "type": "file",
+                    "acf_type": null,
+                    "acf_key": null,
+                    "source": {
+                        "core": "featured_media"
+                    },
+                    "required": false,
+                    "instructions": "",
+                    "settings": {
+                        "content_type": "image"
+                    },
+                    "fallback": null
+                }
+            ]
+        }
+    ],
+    "unassigned_field_groups": [
+        {
+            "key": "group_caravan_badge_source",
+            "title": "Caravan Badge Source (clone source)",
+            "reason": "no exported post type uses it (applies to: nav_menu_item)"
+        }
+    ],
+    "seo": {
+        "enabled": true,
+        "target": "metacraft",
+        "mode": "fill-empty",
+        "entries": 85,
+        "note": "Per-entry SEO values go into MetaCraft (fill-empty: existing MetaCraft values are kept)."
+    },
+    "not_mapped": {
+        "page": {
+            "sticky": 0,
+            "comments_open": 11,
+            "template": 0,
+            "password_protected": 0,
+            "seo": 23,
+            "builder_content": 0,
+            "render_errors": 0,
+            "meta_other": []
+        },
+        "post": {
+            "sticky": 1,
+            "comments_open": 20,
+            "template": 0,
+            "password_protected": 1,
+            "seo": 59,
+            "builder_content": 0,
+            "render_errors": 0,
+            "meta_other": {
+                "enclosure": 3
+            }
+        },
+        "service": {
+            "sticky": 0,
+            "comments_open": 0,
+            "template": 0,
+            "password_protected": 0,
+            "seo": 3,
+            "builder_content": 0,
+            "render_errors": 0,
+            "meta_other": []
+        }
+    }
+}

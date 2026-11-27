@@ -30,7 +30,7 @@ switch ($cmd) {
         $m = $db();
         // Logs and caches EE (and the Structure add-on on this site, which records a history
         // row for every entry deletion) keep for themselves: not imported content.
-        $skip = '/^exp_(corral_|sessions|security_hashes|cp_log|throttle|remember_me|online_users|developer_log|update_log|captcha|email_console_cache|structure_nav_history)/';
+        $skip = '/^exp_(caravan_|sessions|security_hashes|cp_log|throttle|remember_me|online_users|developer_log|update_log|captcha|email_console_cache|structure_nav_history)/';
         $t = array_filter(array_column($m->query('SHOW TABLES')->fetch_all(), 0), fn ($x) => ! preg_match($skip, $x));
         foreach ($m->query('CHECKSUM TABLE ' . implode(',', $t))->fetch_all() as $r) {
             echo $r[0], ' ', $r[1], "\n";
@@ -156,7 +156,7 @@ switch ($cmd) {
 
     case 'nginx-test':
         // Is the exported nginx file valid inside a server block?
-        $dir = sys_get_temp_dir() . '/corral-ngx-' . getmypid();
+        $dir = sys_get_temp_dir() . '/caravan-ngx-' . getmypid();
         @mkdir($dir);
         copy($a, "$dir/r.conf");
         file_put_contents("$dir/nginx.conf", "pid $dir/nginx.pid; error_log $dir/error.log; events {} http { access_log off; server { listen 18080; include $dir/r.conf; } }\n");

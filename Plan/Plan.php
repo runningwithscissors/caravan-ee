@@ -1,9 +1,9 @@
 <?php
 
-namespace BisonDigital\Corral\Plan;
+namespace BisonDigital\Caravan\Plan;
 
 /**
- * The plan file (corral-plan.json): load, validate, save, hash, iterate.
+ * The plan file (caravan-plan.json): load, validate, save, hash, iterate.
  *
  * JSON, pretty-printed with stable key order, so it diffs cleanly and can be edited by
  * hand. (Not YAML: a YAML library vendored by two add-ons collides in EE, which has no
@@ -24,7 +24,7 @@ final class Plan
     {
         $bundlePath = rtrim($bundlePath, '/');
 
-        return preg_replace('/\.zip$/i', '', $bundlePath) . '.corral-plan.json';
+        return preg_replace('/\.zip$/i', '', $bundlePath) . '.caravan-plan.json';
     }
 
     public static function load(string $path): self
@@ -163,8 +163,8 @@ final class Plan
     public function validate(): void
     {
         $problems = [];
-        if ((int) ($this->data['corral_plan'] ?? 0) !== self::VERSION) {
-            $problems[] = 'corral_plan must be ' . self::VERSION;
+        if ((int) ($this->data['caravan_plan'] ?? 0) !== self::VERSION) {
+            $problems[] = 'caravan_plan must be ' . self::VERSION;
         }
         foreach (['source', 'statuses', 'members', 'upload_destination', 'category_groups', 'channels', 'field_groups'] as $key) {
             if (! isset($this->data[$key]) || ! is_array($this->data[$key])) {
