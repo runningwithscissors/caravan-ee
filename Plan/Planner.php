@@ -382,7 +382,7 @@ final class Planner
                 'form_entries'    => array_sum(array_column($stats, 'forms')),
                 'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove".',
             ],
-        ] + $this->commentsPlan() + $this->structurePlan($types, $channels) + [
+        ] + $this->commentsPlan() + $this->structurePlan($types, $channels) + $this->attachmentPages() + [
             'password_protected'      => [
                 'status' => 'closed',
                 'note'   => 'Entries password-protected in WordPress. EE has no per-entry password: "closed" keeps them off the site, "open" publishes them. Private and draft entries keep their own status.',
@@ -488,6 +488,25 @@ final class Planner
         }
 
         return [];
+    }
+
+    /**
+     * Number of images with an attachment page (bundle format 1.1): their links in content
+     * point at the files, and with redirects on the old pages redirect to them. Absent for 1.0.
+     */
+    private function attachmentPages(): array
+    {
+        if (($this->bundle->manifest()['format_version'] ?? '1.0') === '1.0') {
+            return [];
+        }
+        $n = 0;
+        $cursor = $this->bundle->cursor('media.ndjson');
+        while (($m = $cursor->next()) !== null) {
+            $n += ! empty($m['attachment_page']) ? 1 : 0;
+        }
+        $cursor->close();
+
+        return ['attachment_pages' => $n];
     }
 
     /**

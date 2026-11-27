@@ -65,6 +65,31 @@ final class RedirectImporter
         }
     }
 
+    /**
+     * The redirects_media phase (bundle format 1.1): an image's attachment page → the file.
+     */
+    public function attachment(array $m): void
+    {
+        if (empty($m['attachment_page'])) {
+            return;
+        }
+        $fileId = (int) $this->ctx->map->eeId('media', (string) $m['id']);
+        $file = $fileId ? ee('Model')->get('File', $fileId)->first() : null;
+        if (! $file) {
+            $this->ctx->report->count('redirects', 'attachment pages skipped (file not imported)');
+
+            return;
+        }
+        $old = Redirects::normalize((string) $m['attachment_page']);
+        if (isset($this->livePaths()[$old])) {
+            $this->ctx->report->note('redirect conflicts', "{$old} is a live page's new URL; not redirected");
+
+            return;
+        }
+        $this->store($old, (string) $file->getAbsoluteURL(), 0);
+        $this->ctx->report->count('redirects', 'attachment pages redirected to their files');
+    }
+
     /** @return string[] the permalink and its old-slug variants */
     public static function oldUrls(array $e): array
     {

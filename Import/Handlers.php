@@ -37,6 +37,9 @@ final class Handlers
             case 'comments':
                 $h = [new CommentImporter($this->ctx), 'import'];
                 break;
+            case 'redirects_media':
+                $h = [new RedirectImporter($this->ctx, ''), 'attachment'];
+                break;
             default:
                 [$kind, $type] = explode(':', $phase, 2) + [1 => ''];
                 if ($kind === 'entries') {

@@ -29,6 +29,7 @@ final class ImportJob
         'category_parents' => 'terms.ndjson',
         'media'            => 'media.ndjson',
         'comments'         => 'comments.ndjson',
+        'redirects_media'  => 'media.ndjson',
     ];
 
     /** Records written by this PHP process (dev crash hook). */
@@ -141,7 +142,7 @@ final class ImportJob
             'entries'    => array_merge($entries, ! empty($plan->get('structure')['enabled']) && StructureTree::available() ? ['structure_tree'] : [], $refs),
             'comments'   => ! empty($plan->get('comments')['import']) && CommentImporter::available() ? ['comments'] : [],
             'seo'        => $seo,
-            'redirects'  => $redirects,
+            'redirects'  => array_merge($redirects, $redirectsOn && ! empty($plan->get('attachment_pages')) ? ['redirects_media'] : []),
         ];
         if ($only !== null && $only !== '') {
             if (! isset($groups[$only])) {
@@ -358,7 +359,7 @@ final class ImportJob
     private function fileFor(string $phase): array
     {
         if (isset(self::PHASE_FILES[$phase])) {
-            $what = ['members' => 'users', 'categories' => 'terms', 'category_parents' => 'terms', 'media' => 'media', 'comments' => 'comments'][$phase];
+            $what = ['members' => 'users', 'categories' => 'terms', 'category_parents' => 'terms', 'media' => 'media', 'comments' => 'comments', 'redirects_media' => 'media'][$phase];
 
             return [self::PHASE_FILES[$phase], $this->ctx->bundle->count($what)];
         }

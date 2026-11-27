@@ -28,6 +28,8 @@ final class LinkRewriter
     private static string $builtFor = '';
     /** @var array<string, string> term archive path → taxonomy */
     private static array $terms = [];
+    /** @var array<string, int> attachment page path → WordPress media ID */
+    private static array $attachments = [];
 
     public function __construct(Context $ctx)
     {
@@ -78,7 +80,7 @@ final class LinkRewriter
                 foreach (array_unique([$from, htmlspecialchars($from, ENT_QUOTES | ENT_HTML5, 'UTF-8', false), str_replace('&', '&amp;', $from)]) as $variant) {
                     $html = str_replace('href=' . $q . $variant . $q, 'href=' . $q . htmlspecialchars($to, ENT_QUOTES | ENT_HTML5, 'UTF-8', false) . $q, $html, $n);
                     if ($n) {
-                        $this->ctx->report->count('content', 'links to the old site rewritten', $n);
+                        $this->ctx->report->count('content', str_starts_with($to, '{file:') ? 'attachment-page links pointed at their files' : 'links to the old site rewritten', $n);
                     }
                 }
             }
@@ -117,6 +119,12 @@ final class LinkRewriter
         }
 
         $target = $this->map()[$path] ?? null;
+        // An image's attachment page (bundle format 1.1): link to the file itself.
+        if ($target === null && isset(self::$attachments[$path])) {
+            $fileId = $this->ctx->map->eeId('media', (string) self::$attachments[$path]);
+
+            return $fileId ? ['{file:' . $fileId . ':url}', null] : [null, 'attachment page of a file that was not imported'];
+        }
         if ($target === null) {
             if (isset(self::$terms[$path])) {
                 return [null, self::$terms[$path] . ' archive page'];
@@ -175,6 +183,14 @@ final class LinkRewriter
             }
             $cursor->close();
         }
+        self::$attachments = [];
+        $cursor = $this->ctx->bundle->cursor('media.ndjson');
+        while (($m = $cursor->next()) !== null) {
+            if (! empty($m['attachment_page'])) {
+                self::$attachments['/' . trim(rawurldecode((string) parse_url($m['attachment_page'], PHP_URL_PATH)), '/')] = (int) $m['id'];
+            }
+        }
+        $cursor->close();
         self::$terms = [];
         $cursor = $this->ctx->bundle->cursor('terms.ndjson');
         while (($t = $cursor->next()) !== null) {
