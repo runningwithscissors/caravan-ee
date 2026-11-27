@@ -1,0 +1,163 @@
+<?php
+$e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+$dis = $planned ? '' : 'disabled';
+$site = $manifest['site'] ?? [];
+?>
+<div class="panel">
+    <div class="panel-heading">
+        <div class="title-bar">
+            <h3 class="title-bar__title"><?= lang('corral_review_plan') ?>: <?= $e($site['name'] ?? '') ?></h3>
+            <div class="title-bar__extra-tools">
+                <a class="button button--default" href="<?= $downloadUrl ?>"><?= lang('corral_download_plan') ?></a>
+                <?php if ($planned) : ?><a class="button button--primary" href="<?= $runUrl ?>"><?= lang('corral_run') ?></a><?php endif; ?>
+            </div>
+        </div>
+    </div>
+    <div class="panel-body">
+        <?= ee('CP/Alert')->get('corral') ?>
+        <p>
+            <?= $e($site['home'] ?? '') ?> · Caravan <?= $e($manifest['format_version'] ?? '') ?> · <?= $e($manifest['generated_at'] ?? '') ?>
+            <?php if (! empty($manifest['options']['no_pii'])) : ?> · <?= lang('corral_no_pii_note') ?><?php endif; ?>
+        </p>
+        <p><?= $mediaFrom ? sprintf(lang('corral_media_from'), '<code>' . $e($mediaFrom) . '</code>') : '<b>' . lang('corral_no_media') . '</b>' ?></p>
+        <?php if (! $planned) : ?><p><b><?= lang('corral_plan_locked') ?></b></p><?php endif; ?>
+
+        <?php if ($dry) : ?>
+            <h4><?= lang('corral_dry_run') ?></h4>
+            <table class="table">
+                <thead><tr><th><?= lang('corral_col_phase') ?></th><th><?= lang('corral_col_result') ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($dry->toArray()['counts'] as $phase => $counts) : foreach ($counts as $what => $n) : ?>
+                    <tr><td><?= $e($phase) ?></td><td><?= $e($what) ?>: <?= (int) $n ?></td></tr>
+                <?php endforeach; endforeach; ?>
+                <?php foreach ($dry->notes() as $topic => $items) : ?>
+                    <tr><td><?= $e($topic) ?></td><td><?= $e(implode(', ', array_slice(array_keys($items), 0, 6))) ?><?= count($items) > 6 ? ' …' : '' ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+
+        <form method="post" action="<?= $action ?>" class="corral-plan-form">
+            <input type="hidden" name="csrf_token" value="<?= CSRF_TOKEN ?>">
+
+            <h4><?= lang('corral_channels') ?></h4>
+            <table class="table">
+                <thead><tr><th><?= lang('corral_col_import') ?></th><th><?= lang('corral_col_post_type') ?></th><th><?= lang('corral_col_short_name') ?></th><th><?= lang('corral_col_title') ?></th><th><?= lang('corral_col_entries') ?></th><th><?= lang('corral_col_url_pattern') ?></th><th><?= lang('corral_col_example') ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($plan['channels'] as $i => $c) : ?>
+                    <tr>
+                        <td><input type="hidden" name="channels[<?= $i ?>][present]" value="1"><input type="checkbox" name="channels[<?= $i ?>][import]" value="y" <?= ! empty($c['import']) ? 'checked' : '' ?> <?= $dis ?>></td>
+                        <td><code><?= $e($c['post_type']) ?></code></td>
+                        <td><input type="text" name="channels[<?= $i ?>][name]" value="<?= $e($c['name']) ?>" <?= $dis ?>></td>
+                        <td><input type="text" name="channels[<?= $i ?>][title]" value="<?= $e($c['title']) ?>" <?= $dis ?>></td>
+                        <td><?= (int) $c['entries'] ?></td>
+                        <td><input type="text" name="channels[<?= $i ?>][url_pattern]" value="<?= $e($c['url_pattern'] ?? '') ?>" <?= $dis ?>></td>
+                        <td><code><?= $e($examples[$i]) ?></code></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p class="meta-info"><?= lang('corral_pattern_help') ?><?= $metacraft ? ' ' . lang('corral_pattern_metacraft') : '' ?></p>
+
+            <h4><?= lang('corral_fields') ?></h4>
+            <table class="table">
+                <thead><tr><th><?= lang('corral_col_import') ?></th><th><?= lang('corral_col_group') ?></th><th><?= lang('corral_col_short_name') ?></th><th><?= lang('corral_col_label') ?></th><th><?= lang('corral_col_type') ?></th><th><?= lang('corral_col_notes') ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($fieldRows as $row) : $s = $row['spec']; $k = md5($row['key']); ?>
+                    <tr>
+                        <?php if (empty($s['type'])) : ?>
+                            <td>—</td><td><?= $e($row['group']) ?></td><td colspan="3"><code><?= $e($s['acf_type'] ?? '') ?></code></td><td><?= $e(lang('corral_skipped') . ': ' . ($s['skip'] ?? '')) ?></td>
+                        <?php else : ?>
+                            <td><input type="checkbox" name="fields[<?= $k ?>][import]" value="y" <?= ($s['import'] ?? true) !== false ? 'checked' : '' ?> <?= $dis ?>></td>
+                            <td><?= $e($row['group']) ?><?= $row['layout'] ? ' › ' . $e($row['layout']) : '' ?></td>
+                            <td><input type="text" name="fields[<?= $k ?>][name]" value="<?= $e($s['name']) ?>" <?= $dis ?>></td>
+                            <td><input type="text" name="fields[<?= $k ?>][label]" value="<?= $e($s['label']) ?>" <?= $dis ?>></td>
+                            <td><code><?= $e(($s['acf_type'] ?? 'core') . ' → ' . $s['type']) ?></code></td>
+                            <td><?= $e(! empty($s['fallback']) ? lang('corral_fallback') . ': ' . $s['fallback'] : (! empty($s['columns']) ? implode(', ', array_column($s['columns'], 'name')) : (! empty($s['layouts']) ? implode(', ', array_column($s['layouts'], 'name')) : ''))) ?></td>
+                        <?php endif; ?>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+
+            <h4><?= lang('corral_statuses') ?></h4>
+            <table class="table">
+                <thead><tr><th>WordPress</th><th>ExpressionEngine</th></tr></thead>
+                <tbody>
+                <?php foreach ($plan['statuses'] as $wp => $ee) : ?>
+                    <tr><td><code><?= $e($wp) ?></code></td><td>
+                        <select name="statuses[<?= $e($wp) ?>]" <?= $dis ?>>
+                            <?php foreach ($statusOptions as $opt) : ?><option value="<?= $e($opt) ?>" <?= $opt === $ee ? 'selected' : '' ?>><?= $e($opt) ?></option><?php endforeach; ?>
+                        </select>
+                    </td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+
+            <fieldset>
+                <div class="field-instruct"><label><?= lang('corral_members') ?></label><em><?= lang('corral_members_desc') ?></em></div>
+                <div class="field-control">
+                    <select name="members[strategy]" <?= $dis ?>>
+                        <?php foreach (['match-or-assign', 'match-or-create'] as $opt) : ?><option value="<?= $opt ?>" <?= $plan['members']['strategy'] === $opt ? 'selected' : '' ?>><?= lang('corral_' . str_replace('-', '_', $opt)) ?></option><?php endforeach; ?>
+                    </select>
+                    <label><?= lang('corral_fallback_member') ?></label>
+                    <select name="members[fallback_member_id]" <?= $dis ?>>
+                        <?php foreach ($members as $mid => $mname) : ?><option value="<?= (int) $mid ?>" <?= (int) $plan['members']['fallback_member_id'] === (int) $mid ? 'selected' : '' ?>><?= $e($mname) ?></option><?php endforeach; ?>
+                    </select>
+                    <label><?= lang('corral_member_role') ?></label>
+                    <select name="members[role_id]" <?= $dis ?>>
+                        <?php foreach ($roles as $rid => $rname) : ?><option value="<?= (int) $rid ?>" <?= (int) $plan['members']['role_id'] === (int) $rid ? 'selected' : '' ?>><?= $e($rname) ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <div class="field-instruct"><label><?= lang('corral_files') ?></label></div>
+                <div class="field-control">
+                    <select name="upload_destination" <?= $dis ?>>
+                        <?php foreach ($uploads as $uid => $uname) : ?><option value="<?= (int) $uid ?>" <?= (int) ($plan['upload_destination']['reuse_existing_id'] ?? 0) === (int) $uid ? 'selected' : '' ?>><?= $e($uname) ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <div class="field-instruct"><label><?= lang('corral_seo') ?></label><em><?= $e($plan['seo']['note'] ?? '') ?></em></div>
+                <div class="field-control">
+                    <label class="checkbox-label"><input type="checkbox" name="seo_enabled" value="y" <?= ! empty($plan['seo']['enabled']) ? 'checked' : '' ?> <?= $dis ?> <?= empty($plan['seo']['target']) ? 'disabled' : '' ?>> <?= lang('corral_seo_enable') ?></label>
+                    <select name="seo_mode" <?= $dis ?>>
+                        <?php foreach (['fill-empty', 'overwrite'] as $opt) : ?><option value="<?= $opt ?>" <?= ($plan['seo']['mode'] ?? '') === $opt ? 'selected' : '' ?>><?= lang('corral_seo_' . str_replace('-', '_', $opt)) ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <div class="field-instruct"><label><?= lang('corral_redirects') ?></label><em><?= $e($plan['redirects']['note'] ?? '') ?></em></div>
+                <div class="field-control">
+                    <label class="checkbox-label"><input type="checkbox" name="redirects_enabled" value="y" <?= ! empty($plan['redirects']['enabled']) ? 'checked' : '' ?> <?= $dis ?>> <?= lang('corral_redirects_enable') ?></label>
+                </div>
+            </fieldset>
+
+            <?php if (! empty($plan['unassigned_field_groups'])) : ?>
+                <p class="meta-info"><?php foreach ($plan['unassigned_field_groups'] as $g) : ?><?= $e(sprintf(lang('corral_unassigned_group'), $g['title'], $g['reason'])) ?><br><?php endforeach; ?></p>
+            <?php endif; ?>
+
+            <?php if ($planned) : ?>
+                <div class="form-btns">
+                    <button class="button button--default" type="submit" name="action" value="save"><?= lang('corral_save_plan') ?></button>
+                    <button class="button button--default" type="submit" name="action" value="dry_run"><?= lang('corral_save_and_dry_run') ?></button>
+                </div>
+            <?php endif; ?>
+        </form>
+
+        <?php if ($planned) : ?>
+            <form method="post" action="<?= $action ?>" enctype="multipart/form-data" class="corral-plan-upload">
+                <input type="hidden" name="csrf_token" value="<?= CSRF_TOKEN ?>">
+                <input type="hidden" name="action" value="upload">
+                <fieldset>
+                    <div class="field-instruct"><label><?= lang('corral_upload_plan') ?></label><em><?= lang('corral_upload_plan_desc') ?></em></div>
+                    <div class="field-control"><input type="file" name="plan_file" accept=".json"> <button class="button button--default" type="submit"><?= lang('corral_upload') ?></button></div>
+                </fieldset>
+            </form>
+        <?php endif; ?>
+    </div>
+</div>

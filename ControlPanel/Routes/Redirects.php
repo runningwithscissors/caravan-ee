@@ -1,0 +1,80 @@
+<?php
+
+namespace BisonDigital\Corral\ControlPanel\Routes;
+
+use BisonDigital\Corral\ControlPanel\Page;
+use BisonDigital\Corral\Import\Redirects as RedirectTable;
+
+/** The redirects Corral serves: list, search, bulk delete, and server-rule downloads. */
+class Redirects extends Page
+{
+    protected $route_path = 'redirects';
+
+    public function process($id = false)
+    {
+        $this->boot(lang('corral_nav_redirects'));
+        $this->addBreadcrumb('redirects', lang('corral_nav_redirects'));
+        $siteId = (int) ee()->config->item('site_id');
+        $table = RedirectTable::table();
+
+        if (ee('Request')->isPost() && ee()->input->post('bulk_action') === 'remove') {
+            $ids = array_values(array_filter(array_map('intval', (array) ee()->input->post('selection'))));
+            if ($ids) {
+                ee()->db->where('site_id', $siteId)->where_in('id', $ids)->delete($table);
+                ee()->db->where('kind', 'redirect')->where_in('ee_id', $ids)->delete(CORRAL_TABLE_PREFIX . 'ids');
+                $this->deferAlert('success', sprintf(lang('corral_redirects_deleted'), count($ids)));
+            }
+            ee()->functions->redirect($this->link('redirects'));
+        }
+
+        $search = trim((string) ee()->input->get('search'));
+        $page = max(1, (int) ee()->input->get('page'));
+        $perPage = 50;
+        $query = function () use ($siteId, $search, $table) {
+            ee()->db->from($table)->where('site_id', $siteId);
+            if ($search !== '') {
+                ee()->db->group_start()->like('old_path', $search)->or_like('new_url', $search)->group_end();
+            }
+        };
+        $query();
+        $total = ee()->db->count_all_results();
+        $query();
+        $rows = ee()->db->order_by('old_path')->limit($perPage, ($page - 1) * $perPage)->get()->result_array();
+
+        $cpTable = ee('CP/Table', ['sortable' => false, 'autosort' => false]);
+        $cpTable->setColumns(['corral_col_old', 'corral_col_new', 'corral_col_status', 'corral_col_hits', 'corral_col_last_hit', 'corral_col_source', ['type' => \ExpressionEngine\Library\CP\Table::COL_CHECKBOX]]);
+        $cpTable->setNoResultsText('corral_no_redirects');
+        $data = [];
+        foreach ($rows as $r) {
+            $data[] = [
+                $r['old_path'],
+                $r['new_url'],
+                (int) $r['status'],
+                (int) $r['hits'],
+                $r['last_hit'] ? ee()->localize->human_time((int) $r['last_hit']) : '—',
+                $r['source_site'],
+                ['name' => 'selection[]', 'value' => (int) $r['id'], 'data' => ['confirm' => htmlspecialchars($r['old_path'])]],
+            ];
+        }
+        $cpTable->setData($data);
+
+        $base = ee('CP/URL')->make('addons/settings/corral/redirects', $search !== '' ? ['search' => $search] : []);
+        $pagination = ee('CP/Pagination', $total)->perPage($perPage)->currentPage($page)->render($base);
+
+        $this->setBody('redirects', [
+            'table'      => $cpTable->viewData(ee('CP/URL')->make('addons/settings/corral/redirects')),
+            'pagination' => $pagination,
+            'total'      => $total,
+            'search'     => $search,
+            'action'     => $this->link('redirects'),
+            'downloads'  => [
+                'CSV'      => $this->link('download/site', ['file' => 'csv']),
+                'nginx'    => $this->link('download/site', ['file' => 'nginx']),
+                '.htaccess'=> $this->link('download/site', ['file' => 'htaccess']),
+            ],
+            'serving'    => ee()->config->item('corral_redirects') !== 'n',
+        ]);
+
+        return $this;
+    }
+}

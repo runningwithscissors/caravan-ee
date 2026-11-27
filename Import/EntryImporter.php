@@ -29,7 +29,7 @@ final class EntryImporter
         $this->values = new ValueConverter($ctx);
         foreach ($this->channelPlan['field_groups'] ?? [] as $key) {
             foreach ($ctx->plan->fieldGroup($key)['fields'] ?? [] as $spec) {
-                if (! empty($spec['type'])) {
+                if (\BisonDigital\Corral\Plan\Plan::imports($spec)) {
                     $this->specs[] = $spec;
                 }
             }

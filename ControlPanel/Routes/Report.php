@@ -1,0 +1,37 @@
+<?php
+
+namespace BisonDigital\Corral\ControlPanel\Routes;
+
+use BisonDigital\Corral\ControlPanel\Page;
+
+/** The report of a finished job, with downloads. */
+class Report extends Page
+{
+    protected $route_path = 'report';
+
+    public function process($id = false)
+    {
+        $this->boot(lang('corral_report'));
+        $job = $this->job($id);
+        $this->addBreadcrumb('report/' . $job->id(), lang('corral_report'));
+
+        $md = @file_get_contents($job->dir() . '/report.md');
+        ee()->load->library('typography');
+        $html = $md === false ? '' : ee()->typography->markdown($md);
+
+        $files = [];
+        foreach (['report.json', 'redirects.csv', 'redirects.nginx.conf', 'redirects.htaccess', 'plan.json'] as $file) {
+            if (is_file($job->dir() . '/' . $file)) {
+                $files[$file] = $this->link('download/' . $job->id(), ['file' => $file]);
+            }
+        }
+
+        $this->setBody('report', [
+            'job'   => $job,
+            'html'  => $html,
+            'files' => $files,
+        ]);
+
+        return $this;
+    }
+}

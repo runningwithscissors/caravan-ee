@@ -63,7 +63,7 @@ final class ValueConverter
      */
     public function forEntry(array $spec, array $entry, bool $refs): array
     {
-        if (empty($spec['type'])) {
+        if (! \BisonDigital\Corral\Plan\Plan::imports($spec)) {
             return [];
         }
         $fieldId = $this->ctx->map->eeId('field', $spec['key']);
@@ -275,7 +275,7 @@ final class ValueConverter
             }
             $values = [];
             foreach ($layout['fields'] as $inner) {
-                if (empty($inner['type'])) {
+                if (! \BisonDigital\Corral\Plan\Plan::imports($inner)) {
                     continue;
                 }
                 $innerId = $this->ctx->map->eeId('field', $inner['key']);

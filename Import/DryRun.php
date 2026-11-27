@@ -61,7 +61,7 @@ final class DryRun
             $specs = [];
             foreach ($c['field_groups'] as $key) {
                 foreach ($this->plan->fieldGroup($key)['fields'] ?? [] as $spec) {
-                    if (! empty($spec['type'])) {
+                    if (Plan::imports($spec)) {
                         $specs[] = $spec;
                     }
                 }

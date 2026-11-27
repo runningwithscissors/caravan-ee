@@ -53,6 +53,7 @@ final class ImportJob
         if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
             throw new \RuntimeException("Cannot create job directory {$dir}");
         }
+        BundleReader::guard(BundleReader::cacheDir());
         BundleReader::guard(dirname($dir));
         $plan->save($dir . '/plan.json');
 
@@ -66,14 +67,14 @@ final class ImportJob
             'phase_index' => 0,
             'offset'      => 0,
             'report'      => [],
-            'status'      => 'running',
+            'status'      => $options['status'] ?? 'running',
             'error'       => null,
         ]);
         ee()->db->insert(CORRAL_TABLE_PREFIX . 'jobs', [
             'job_id'      => $id,
             'source_site' => $bundle->sourceSite(),
             'bundle_path' => $bundle->source(),
-            'status'      => 'running',
+            'status'      => $options['status'] ?? 'running',
             'phase'       => $phases[0] ?? '',
             'state'       => json_encode($job->state),
             'created_at'  => time(),
@@ -243,6 +244,10 @@ final class ImportJob
                         break;
                     }
                     $this->inTransaction(fn () => $handler($record));
+                    // Saving an EE entry leaves ~1 MB of cyclic garbage (model graphs). Left for
+                    // PHP's automatic collector, hundreds of entries' worth piled up and
+                    // freeing it overflowed the C stack (segfault, exit 139). Collect per record.
+                    gc_collect_cycles();
                     $n++;
                     $this->maybeCrash();
                 }
@@ -316,6 +321,22 @@ final class ImportJob
         }
 
         return [$phase, (int) ($this->state['done'] ?? 0), $total];
+    }
+
+    /**
+     * Replace the plan of a job that has not started (control panel plan review). The
+     * phases follow the plan (SEO and redirects phases appear or disappear with it).
+     */
+    public function replacePlan(Plan $plan): void
+    {
+        if (($this->state['status'] ?? '') !== 'planned') {
+            throw new \RuntimeException('The plan of a job that has started cannot be changed.');
+        }
+        $plan->validate();
+        $plan->save($this->planPath());
+        $this->state['plan_hash'] = $plan->hash();
+        $this->state['phases'] = self::phases($plan, $this->state['options']['only'] ?? null, ! empty($this->state['options']['media_from']));
+        $this->save();
     }
 
     public function currentPhase(): string

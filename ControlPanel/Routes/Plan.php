@@ -1,0 +1,121 @@
+<?php
+
+namespace BisonDigital\Corral\ControlPanel\Routes;
+
+use BisonDigital\Corral\ControlPanel\Page;
+use BisonDigital\Corral\ControlPanel\PlanForm;
+use BisonDigital\Corral\Import\DryRun;
+use BisonDigital\Corral\Import\JobRunner;
+use BisonDigital\Corral\Import\MetaCraft;
+use BisonDigital\Corral\Plan\Plan as PlanFile;
+use BisonDigital\Corral\Plan\PlanConflict;
+
+/**
+ * Plan review for a job that has not started: summary tables, the editable subset
+ * (PlanForm), plan JSON download/upload, and the dry run.
+ */
+class Plan extends Page
+{
+    protected $route_path = 'plan';
+
+    public function process($id = false)
+    {
+        $this->boot(lang('corral_review_plan'));
+        $job = $this->job($id);
+        $this->addBreadcrumb('plan/' . $job->id(), lang('corral_review_plan'));
+        [$bundle, $plan] = JobRunner::open($job);
+        $planned = ($job->state()['status'] ?? '') === 'planned';
+        $dry = null;
+
+        if (ee('Request')->isPost()) {
+            if (! $planned) {
+                show_error(lang('corral_plan_locked'), 409);
+            }
+            try {
+                $action = (string) ee()->input->post('action');
+                if ($action === 'upload' && ! empty($_FILES['plan_file']['tmp_name']) && is_uploaded_file($_FILES['plan_file']['tmp_name'])) {
+                    $raw = json_decode((string) file_get_contents($_FILES['plan_file']['tmp_name']), true);
+                    if (! is_array($raw)) {
+                        throw new PlanConflict([lang('corral_plan_not_json')]);
+                    }
+                    $new = new PlanFile($raw);
+                    if ($new->sourceSite() !== $bundle->sourceSite()) {
+                        throw new PlanConflict([lang('corral_plan_other_source')]);
+                    }
+                    $new->validate();
+                } else {
+                    $post = [];
+                    foreach (['channels', 'fields', 'statuses', 'members', 'upload_destination', 'seo_enabled', 'seo_mode', 'redirects_enabled'] as $key) {
+                        $value = ee()->input->post($key);
+                        if ($value !== false && $value !== null) {
+                            $post[$key] = $value;
+                        }
+                    }
+                    $new = PlanForm::apply($plan, $post);
+                }
+                $job->replacePlan($new);
+                $plan = $new;
+                if ($action === 'dry_run') {
+                    $dry = (new DryRun($bundle, $plan, $job->options()['media_from'] ?? null))->run();
+                    $this->alert('success', lang('corral_dry_run_done'));
+                } else {
+                    $this->alert('success', lang('corral_plan_saved'));
+                }
+            } catch (PlanConflict $e) {
+                $this->alert('error', lang('corral_plan_invalid'), '<ul><li>' . implode('</li><li>', array_map('htmlspecialchars', $e->problems())) . '</li></ul>');
+            }
+        }
+
+        $data = $plan->data();
+        $firstEntries = [];
+        foreach ($plan->data()['channels'] as $c) {
+            $cursor = $bundle->cursor('content/' . $c['post_type'] . '.ndjson');
+            while (($e = $cursor->next()) !== null) {
+                if (! empty($e['permalink_is_final'])) {
+                    $firstEntries[$c['post_type']] = $e;
+                    break;
+                }
+            }
+            $cursor->close();
+        }
+        $statusOptions = array_values(array_unique(array_merge(
+            ee('Model')->get('Status')->all()->pluck('status'),
+            array_values($data['statuses']),
+            ['open', 'closed', 'draft', 'pending', 'private']
+        )));
+        $members = [];
+        foreach (ee('Model')->get('Member')->fields('member_id', 'screen_name', 'role_id')->filter('role_id', 1)->limit(100)->all() as $m) {
+            $members[$m->member_id] = $m->screen_name;
+        }
+        $roles = [];
+        foreach (ee('Model')->get('Role')->fields('role_id', 'name')->all() as $r) {
+            $roles[$r->role_id] = $r->name;
+        }
+        $uploads = [0 => lang('corral_upload_new') . ' (' . $data['upload_destination']['name'] . ')'];
+        foreach (ee('Model')->get('UploadDestination')->filter('site_id', ee()->config->item('site_id'))->filter('module_id', 0)->all() as $u) {
+            $uploads[$u->id] = $u->name;
+        }
+
+        $this->setBody('plan', [
+            'job'          => $job,
+            'planned'      => $planned,
+            'manifest'     => $bundle->manifest(),
+            'plan'         => $data,
+            'planObject'   => $plan,
+            'fieldRows'    => PlanForm::fieldRows($plan),
+            'examples'     => array_map(fn ($c) => PlanForm::example($c, $firstEntries[$c['post_type']] ?? null), $data['channels']),
+            'statusOptions'=> $statusOptions,
+            'members'      => $members,
+            'roles'        => $roles,
+            'uploads'      => $uploads,
+            'metacraft'    => MetaCraft::installed(),
+            'dry'          => $dry,
+            'action'       => $this->link('plan/' . $job->id()),
+            'runUrl'       => $this->link('run/' . $job->id()),
+            'downloadUrl'  => $this->link('download/' . $job->id(), ['file' => 'plan.json']),
+            'mediaFrom'    => $job->options()['media_from'] ?? null,
+        ]);
+
+        return $this;
+    }
+}

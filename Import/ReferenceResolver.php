@@ -22,7 +22,7 @@ final class ReferenceResolver
         $this->values = new ValueConverter($ctx);
         foreach ($ctx->plan->channel($type)['field_groups'] ?? [] as $key) {
             foreach ($ctx->plan->fieldGroup($key)['fields'] ?? [] as $spec) {
-                if (! empty($spec['type']) && ValueConverter::hasReferences($spec)) {
+                if (\BisonDigital\Corral\Plan\Plan::imports($spec) && ValueConverter::hasReferences($spec)) {
                     $this->specs[] = $spec;
                 }
             }

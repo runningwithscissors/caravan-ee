@@ -8,7 +8,7 @@
  */
 defined('CORRAL_NAME') || define('CORRAL_NAME', 'Corral');
 defined('CORRAL_SLUG') || define('CORRAL_SLUG', 'corral');
-defined('CORRAL_VERSION') || define('CORRAL_VERSION', '0.1.0');
+defined('CORRAL_VERSION') || define('CORRAL_VERSION', '0.2.0');
 defined('CORRAL_TABLE_PREFIX') || define('CORRAL_TABLE_PREFIX', 'corral_');
 
 return [

@@ -125,7 +125,7 @@ final class ReportWriter
     private function redirects(string $path): int
     {
         $fh = fopen($path, 'wb');
-        fputcsv($fh, ['old_url', 'channel', 'url_title', 'entry_id', 'new_url', 'status']);
+        fputcsv($fh, ['old_url', 'channel', 'url_title', 'entry_id', 'new_url', 'status'], ",", "\"", "");
         $rows = 0;
         $urls = new UrlBuilder($this->ctx);
         $table = Redirects::available();
@@ -151,7 +151,7 @@ final class ReportWriter
                             }
                         }
                     }
-                    fputcsv($fh, [$url, $channel['name'], $urlTitle, $entryId, (string) $new, $status]);
+                    fputcsv($fh, [$url, $channel['name'], $urlTitle, $entryId, (string) $new, $status], ",", "\"", "");
                     $rows++;
                 }
             }
@@ -184,38 +184,9 @@ final class ReportWriter
             return;
         }
 
-        $byPath = [];
-        foreach ($rows as $r) {
-            [$p, $q] = array_pad(explode('?', $r['old_path'], 2), 2, '');
-            $byPath[$p][$q] = $r;
-        }
-
-        $nginx = "# Redirects from " . $this->ctx->bundle->sourceSite() . " (" . CORRAL_NAME . "). Include inside the server block.\n";
-        $apache = "# Redirects from " . $this->ctx->bundle->sourceSite() . " (" . CORRAL_NAME . "). Place before ExpressionEngine's rules.\n<IfModule mod_rewrite.c>\nRewriteEngine On\n";
-        foreach ($byPath as $p => $variants) {
-            uksort($variants, fn ($a, $b) => ($a === '') <=> ($b === '')); // query variants before the plain path
-            $re = '^' . preg_quote($p === '/' ? '/' : $p, '#') . ($p === '/' ? '' : '/?') . '$';
-            $nginx .= 'location ~ "' . str_replace('"', '\\"', $re) . "\" {\n";
-            foreach ($variants as $q => $r) {
-                if ($q !== '') {
-                    $nginx .= '    if ($args = "' . str_replace('"', '\\"', $q) . '") { return ' . (int) $r['status'] . ' ' . $r['new_url'] . "; }\n";
-                }
-            }
-            if (isset($variants[''])) {
-                $nginx .= '    return ' . (int) $variants['']['status'] . ' ' . $variants['']['new_url'] . ";\n";
-            }
-            $nginx .= "}\n";
-
-            $apacheRe = '^' . preg_quote(ltrim($p, '/'), '#') . ($p === '/' ? '' : '/?') . '$';
-            foreach ($variants as $q => $r) {
-                if ($q !== '') {
-                    $apache .= 'RewriteCond %{QUERY_STRING} ^' . preg_quote($q, '#') . "$\n";
-                }
-                $apache .= 'RewriteRule "' . $apacheRe . '" "' . $r['new_url'] . (str_contains($r['new_url'], '?') ? '' : '?') . '" [R=' . (int) $r['status'] . ",L,NE]\n";
-            }
-        }
-        $apache .= "</IfModule>\n";
-
+        $label = 'Redirects from ' . $this->ctx->bundle->sourceSite() . ' (' . CORRAL_NAME . ')';
+        $nginx = RedirectExport::nginx($rows, $label);
+        $apache = RedirectExport::apache($rows, $label);
         file_put_contents($dir . '/redirects.nginx.conf', $nginx);
         file_put_contents($dir . '/redirects.htaccess', $apache);
     }

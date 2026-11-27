@@ -51,12 +51,19 @@ final class Undo
      * @param callable(string): void $log
      * @return array<string, int> deleted per kind
      */
-    public function run(callable $log): array
+    /**
+     * Delete everything Corral created for the source, or as much as fits in $budget
+     * seconds (control panel). Each chunk's identity rows are forgotten as soon as its
+     * objects are deleted, so a later call simply continues with what remains.
+     *
+     * @param callable(string): void $log
+     * @return bool Whether the undo is complete.
+     */
+    public function run(callable $log, ?float $budget = null): bool
     {
-        $deleted = [];
-        $rows = $this->map->rows();
+        $started = microtime(true);
         $byKind = [];
-        foreach ($rows as $row) {
+        foreach ($this->map->rows() as $row) {
             $byKind[$row['kind']][] = $row;
         }
 
@@ -73,38 +80,43 @@ final class Undo
                 // Fluid fields first: they reference the fields inside their layouts.
                 usort($ids, fn ($a, $b) => (int) $this->isFluid($b) <=> (int) $this->isFluid($a));
             }
-            if ($model === null) {
-                // Corral's own table, no EE model.
-                foreach (array_chunk($ids, 500) as $chunk) {
-                    ee()->db->where_in('id', $chunk)->delete(Redirects::table());
-                    $deleted[$kind] = ($deleted[$kind] ?? 0) + count($chunk);
-                }
-                if (! empty($deleted[$kind])) {
-                    $log(sprintf('Deleted %d %s', $deleted[$kind], $kind));
-                }
-                continue;
-            }
-            foreach (array_chunk($ids, 200) as $chunk) {
-                unset(ee()->db->data_cache['table_names']); // Field deletes are DDL (Shepherd, 5a).
-                $objects = ee('Model')->get($model, $chunk)->all();
-                if ($kind === 'media') {
-                    foreach ($objects as $file) {
-                        $this->deleteFileOnDisk($file);
+            $deleted = 0;
+            foreach (array_chunk($ids, $model === null ? 500 : 100) as $chunk) {
+                if ($model === null) {
+                    ee()->db->where_in('id', $chunk)->delete(Redirects::table()); // Corral's own table
+                    $deleted += count($chunk);
+                } else {
+                    unset(ee()->db->data_cache['table_names']); // Field deletes are DDL (Shepherd, 5a).
+                    $objects = ee('Model')->get($model, $chunk)->all();
+                    if ($kind === 'media') {
+                        foreach ($objects as $file) {
+                            $this->deleteFileOnDisk($file);
+                        }
                     }
-                }
-                foreach ($objects as $object) {
-                    $object->delete();
-                }
-                if ($kind === 'field') {
-                    foreach ($chunk as $fieldId) {
-                        StructureApplier::forgetFieldColumns((int) $fieldId); // EE never drops it itself
+                    foreach ($objects as $object) {
+                        $object->delete();
                     }
+                    if ($kind === 'field') {
+                        foreach ($chunk as $fieldId) {
+                            StructureApplier::forgetFieldColumns((int) $fieldId); // EE never drops it itself
+                        }
+                    }
+                    if ($kind === 'post_type' && MetaCraft::installed()) {
+                        // MetaCraft has no API to forget a deleted channel; its settings row would be orphaned.
+                        ee()->db->where_in('channel_id', $chunk)->delete('metacraft_channel_settings');
+                    }
+                    unset(ee()->db->data_cache['table_names']);
+                    $deleted += count($objects);
                 }
-                unset(ee()->db->data_cache['table_names']);
-                $deleted[$kind] = ($deleted[$kind] ?? 0) + count($objects);
+                $this->forget($kind, $chunk);
+                if ($budget !== null && microtime(true) - $started >= $budget) {
+                    $log(sprintf('Deleted %d %s (continuing)', $deleted, $kind));
+
+                    return false;
+                }
             }
-            if (! empty($deleted[$kind])) {
-                $log(sprintf('Deleted %d %s', $deleted[$kind], $kind));
+            if ($deleted) {
+                $log(sprintf('Deleted %d %s', $deleted, $kind));
             }
             if ($kind === 'upload_dir') {
                 foreach ($byKind[$kind] ?? [] as $row) {
@@ -115,11 +127,16 @@ final class Undo
             }
         }
 
-        $this->metacraftAfter($byKind);
         $this->map->forgetAll();
         ee()->db->where('source_site', $this->map->site())->delete(CORRAL_TABLE_PREFIX . 'jobs');
 
-        return $deleted;
+        return true;
+    }
+
+    /** Drop identity rows for objects just deleted. */
+    private function forget(string $kind, array $eeIds): void
+    {
+        ee()->db->where('source_site', $this->map->site())->where('kind', $kind)->where('created_by_corral', 1)->where_in('ee_id', $eeIds)->delete(CORRAL_TABLE_PREFIX . 'ids');
     }
 
     /**
@@ -150,25 +167,9 @@ final class Undo
                 $settings['show_tab'] = false;
                 ee('metacraft:SettingsRepository')->saveChannel($siteId, $row['ee_id'], $settings);
                 ee('metacraft:LayoutManager')->removeTab($row['ee_id']);
+                $this->forget('seo_channel', [$row['ee_id']]);
                 $log('Disabled MetaCraft on channel #' . $row['ee_id']);
             }
-        }
-    }
-
-    private function metacraftAfter(array $byKind): void
-    {
-        if (! MetaCraft::installed()) {
-            return;
-        }
-        $deleted = [];
-        foreach ($byKind['post_type'] ?? [] as $row) {
-            if ($row['created_by_corral'] && $row['ee_id'] > 0) {
-                $deleted[] = $row['ee_id'];
-            }
-        }
-        if ($deleted) {
-            // MetaCraft has no API to forget a deleted channel; its settings row would be orphaned.
-            ee()->db->where_in('channel_id', $deleted)->delete('metacraft_channel_settings');
         }
     }
 

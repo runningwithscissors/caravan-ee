@@ -309,7 +309,7 @@ final class StructureApplier
                 $key = $item['spec']['key'] . '/' . $layout['name'];
                 $fieldIds = [];
                 foreach ($layout['fields'] as $inner) {
-                    if (! empty($inner['type']) && ($id = $this->ctx->map->eeId('field', $inner['key']))) {
+                    if (\BisonDigital\Corral\Plan\Plan::imports($inner) && ($id = $this->ctx->map->eeId('field', $inner['key']))) {
                         $fieldIds[] = $id;
                     }
                 }
@@ -336,7 +336,7 @@ final class StructureApplier
         foreach ($this->ctx->plan->fieldGroups() as $g) {
             $fieldIds = [];
             foreach ($g['fields'] as $spec) {
-                if (! empty($spec['type']) && ($id = $this->ctx->map->eeId('field', $spec['key']))) {
+                if (\BisonDigital\Corral\Plan\Plan::imports($spec) && ($id = $this->ctx->map->eeId('field', $spec['key']))) {
                     $fieldIds[] = $id;
                 }
             }

@@ -10,6 +10,32 @@ reviewed before anything is imported. Bundle format: Caravan's `docs/FORMAT.md`.
 
 Requires ExpressionEngine 7.5+, PHP 8.1+. No Composer dependencies.
 
+## Control panel
+
+**Add-ons → Corral** (Super Admins): *Imports* (every job, with Resume / Report), *New import*
+(upload a bundle or name one on the server, plus the WordPress uploads folder), *Plan review*
+(tables, the common edits, plan JSON download/upload, dry run), *Run* (the browser drives the
+import in 10-second slices with live progress; close the tab and the job pauses — resume it here
+or with `corral:resume`), *Report* (report and downloads), *Redirects* and *Undo*.
+
+## Redirects
+
+With redirects on in the plan, every final WordPress URL (and old slug) whose path changes gets a
+301 to the entry's new URL. New URLs come from MetaCraft's channel URL pattern when MetaCraft has
+one, otherwise from the plan's `url_pattern` (defaults reproduce the WordPress URLs, so a site
+that keeps them needs no redirects). Corral serves them itself (`ext.corral.php`,
+`core_template_route` at priority 5, before Structure); `$config['corral_redirects'] = 'n'`
+switches serving off. Every import also writes `redirects.nginx.conf` and `redirects.htaccess`,
+and the Redirects screen downloads the site's full set, so they can move into the web server
+config and Corral can be uninstalled.
+
+## SEO
+
+With MetaCraft installed, per-entry Yoast / Rank Math values go into MetaCraft through its own
+repository: resolved title (exact), description, robots, canonical (when it is not the entry's own
+URL), Open Graph / Twitter text and the social image. `fill-empty` (default) never overwrites values
+already in MetaCraft; `overwrite` replaces the ones Corral manages.
+
 ## Usage
 
 ```sh
@@ -17,7 +43,7 @@ php system/ee/eecli.php corral:plan   bundle.zip                    # verify + w
 php system/ee/eecli.php corral:import bundle.zip --media-from=/path/to/wp-content/uploads
 php system/ee/eecli.php corral:import bundle.zip --dry-run          # validate every record, write nothing
 php system/ee/eecli.php corral:status [<job_id>]
-php system/ee/eecli.php corral:resume <job_id>                      # continue an interrupted import
+php system/ee/eecli.php corral:resume <job_id> [--slice=<seconds>]  # continue an interrupted import
 php system/ee/eecli.php corral:undo   [--source=<site>] [--force]   # remove everything Corral created
 ```
 
@@ -74,10 +100,14 @@ crash + resume (via `CORRAL_DEBUG_DIE_AFTER_RECORDS`, a constant or environment 
 locking, the report, undo, memory (with `import-bundles/big-2000.zip` when present) and
 install/uninstall (Corral's tables are saved first and restored, verified).
 
-## Known issues
+## Security notes
 
-- **PHP 8.3.23 (aarch64) segfaults** while resuming an interrupted import of the fixture bundle
-  (exit 139, inside the save of a very large rendered post). The same resume completes every time
-  on PHP 8.2.28 and 8.4.10, and on 8.3.23 with an unlimited stack (`ulimit -s unlimited`), so it is
-  an engine problem, not Corral's or ExpressionEngine's. The DDEV test site runs PHP 8.4. If a
-  production server on 8.3 crashes the same way, update PHP or run the import with a larger stack.
+- The control panel is for Super Admins only; every page and AJAX action checks it, and EE
+  validates the CSRF token on every POST.
+- Server paths (bundles, the WordPress uploads copy) must resolve inside an allowed root: the
+  site root and Corral's cache folder by default, or `$config['corral_import_paths']`.
+- Corral keeps job files (plans, reports, redirect exports) and extracted bundles under
+  `system/user/cache/corral/`, with deny-all `.htaccess` files and random directory names.
+  **On nginx, deny `/system` in the server config** (ExpressionEngine's own recommendation):
+  nginx ignores `.htaccess`, and an extracted bundle exported without `--no-pii` contains user
+  emails.

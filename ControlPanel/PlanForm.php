@@ -1,0 +1,164 @@
+<?php
+
+namespace BisonDigital\Corral\ControlPanel;
+
+use BisonDigital\Corral\Plan\Plan;
+use BisonDigital\Corral\Plan\PlanConflict;
+
+/**
+ * The editable subset of a plan for the control panel: channels (import, short name, title,
+ * URL pattern), fields (import, short name, label), status mapping, members, upload
+ * destination, SEO and redirects. Everything else stays editable through the plan JSON.
+ *
+ * apply() returns a new Plan validated by the same Plan::validate() as the CLI.
+ */
+final class PlanForm
+{
+    /**
+     * @param array $post ee()->input->post() data
+     * @throws PlanConflict
+     */
+    public static function apply(Plan $plan, array $post): Plan
+    {
+        $data = $plan->data();
+
+        foreach ($data['channels'] as $i => &$channel) {
+            $in = $post['channels'][$i] ?? null;
+            if (! is_array($in)) {
+                continue;
+            }
+            $channel['import'] = ! empty($in['import']);
+            $channel['name'] = self::shortName($in['name'] ?? $channel['name']);
+            $channel['title'] = trim((string) ($in['title'] ?? $channel['title'])) ?: $channel['title'];
+            $channel['url_pattern'] = trim((string) ($in['url_pattern'] ?? $channel['url_pattern'] ?? ''));
+        }
+        unset($channel);
+
+        $fields = (array) ($post['fields'] ?? []);
+        foreach ($data['field_groups'] as &$group) {
+            foreach ($group['fields'] as &$spec) {
+                self::applyField($spec, $fields);
+                foreach ($spec['layouts'] ?? [] as &$layout) {
+                    foreach ($layout['fields'] as &$inner) {
+                        self::applyField($inner, $fields);
+                    }
+                    unset($inner);
+                }
+                unset($layout);
+            }
+            unset($spec);
+        }
+        unset($group);
+
+        foreach ((array) ($post['statuses'] ?? []) as $wp => $ee) {
+            if (isset($data['statuses'][$wp]) && preg_match('/^[a-z0-9_ -]{1,50}$/i', (string) $ee)) {
+                $data['statuses'][$wp] = (string) $ee;
+            }
+        }
+
+        if (isset($post['members']) && is_array($post['members'])) {
+            $m = $post['members'];
+            if (in_array($m['strategy'] ?? '', ['match-or-assign', 'match-or-create'], true)) {
+                $data['members']['strategy'] = $m['strategy'];
+            }
+            if (! empty($m['fallback_member_id'])) {
+                $data['members']['fallback_member_id'] = (int) $m['fallback_member_id'];
+            }
+            if (! empty($m['role_id'])) {
+                $data['members']['role_id'] = (int) $m['role_id'];
+            }
+        }
+
+        if (isset($post['upload_destination'])) {
+            $id = (int) $post['upload_destination'];
+            $data['upload_destination']['reuse_existing_id'] = $id > 0 ? $id : null;
+        }
+
+        if (isset($data['seo'])) {
+            $data['seo']['enabled'] = ! empty($post['seo_enabled']) && ! empty($data['seo']['target']);
+            if (in_array($post['seo_mode'] ?? '', ['fill-empty', 'overwrite'], true)) {
+                $data['seo']['mode'] = $post['seo_mode'];
+            }
+        }
+        if (isset($data['redirects'])) {
+            $data['redirects']['enabled'] = ! empty($post['redirects_enabled']);
+        }
+
+        $new = new Plan($data);
+        $problems = [];
+        foreach ($new->channels() as $c) {
+            if ($c['url_pattern'] !== '' && ! str_contains($c['url_pattern'], '{url_title}') && ! str_contains($c['url_pattern'], '{entry_id}')) {
+                $problems[] = sprintf(lang('corral_pattern_needs_token'), $c['name']);
+            }
+        }
+        if ($problems) {
+            throw new PlanConflict($problems);
+        }
+        $new->validate();
+
+        return $new;
+    }
+
+    /**
+     * Rows for the field table: every field spec, including Fluid layout fields.
+     *
+     * @return array<int, array{key: string, group: string, spec: array, layout: ?string}>
+     */
+    public static function fieldRows(Plan $plan): array
+    {
+        $rows = [];
+        foreach ($plan->data()['field_groups'] as $group) {
+            foreach ($group['fields'] as $spec) {
+                $rows[] = ['key' => $spec['key'], 'group' => $group['title'], 'spec' => $spec, 'layout' => null];
+                foreach ($spec['layouts'] ?? [] as $layout) {
+                    foreach ($layout['fields'] as $inner) {
+                        $rows[] = ['key' => $inner['key'], 'group' => $group['title'], 'spec' => $inner, 'layout' => $layout['label']];
+                    }
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /** An example new URL for a channel's pattern, from the first entry in the bundle. */
+    public static function example(array $channel, ?array $entry): string
+    {
+        $pattern = (string) ($channel['url_pattern'] ?? '');
+        if ($pattern === '') {
+            return '—';
+        }
+        $slug = $entry ? rawurldecode((string) $entry['slug']) : 'example';
+        $ts = $entry && ! empty($entry['date_gmt']) ? strtotime($entry['date_gmt']) : time();
+
+        return '/' . trim(strtr($pattern, [
+            '{url_title}' => $slug ?: 'example',
+            '{entry_id}' => '123',
+            '{channel}' => $channel['name'],
+            '{year}' => gmdate('Y', $ts),
+            '{month}' => gmdate('m', $ts),
+            '{day}' => gmdate('d', $ts),
+            '{parent_path}' => '',
+            '{category}' => 'category',
+        ]), '/');
+    }
+
+    private static function applyField(array &$spec, array $fields): void
+    {
+        $in = $fields[md5($spec['key'])] ?? null;
+        if (! is_array($in) || empty($spec['type'])) {
+            return;
+        }
+        $spec['import'] = ! empty($in['import']);
+        $spec['name'] = self::shortName($in['name'] ?? $spec['name']);
+        $label = trim((string) ($in['label'] ?? ''));
+        if ($label !== '') {
+            $spec['label'] = mb_substr($label, 0, 50);
+        }
+    }
+
+    private static function shortName($value): string
+    {
+        return strtolower(trim(preg_replace('/[^A-Za-z0-9_]+/', '_', (string) $value), '_'));
+    }
+}

@@ -61,7 +61,7 @@ final class Output
         foreach ($plan->channels() as $c) {
             $fields = 0;
             foreach ($c['field_groups'] as $key) {
-                $fields += count(array_filter($plan->fieldGroup($key)['fields'] ?? [], fn ($f) => ! empty($f['type'])));
+                $fields += count(array_filter($plan->fieldGroup($key)['fields'] ?? [], fn ($f) => Plan::imports($f)));
             }
             $rows[] = [
                 $c['post_type'],

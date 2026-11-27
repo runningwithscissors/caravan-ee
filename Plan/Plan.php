@@ -131,12 +131,12 @@ final class Plan
         $out = [];
         foreach ($this->fieldGroups() as $group) {
             foreach ($group['fields'] as $spec) {
-                if (empty($spec['type'])) {
+                if (! self::imports($spec)) {
                     continue; // skipped (password, taxonomy that saves terms…)
                 }
                 foreach ($spec['layouts'] ?? [] as $layout) {
                     foreach ($layout['fields'] as $inner) {
-                        if (! empty($inner['type'])) {
+                        if (self::imports($inner)) {
                             $out[] = ['group' => $layout['group']['short_name'], 'spec' => $inner, 'layout_of' => $spec['key']];
                         }
                     }
@@ -146,6 +146,15 @@ final class Plan
         }
 
         return $out;
+    }
+
+    /**
+     * Whether a field spec becomes an EE field: it has a type (skipped types have none) and
+     * was not switched off in the plan ("import": false).
+     */
+    public static function imports(array $spec): bool
+    {
+        return ! empty($spec['type']) && ($spec['import'] ?? true) !== false;
     }
 
     /**

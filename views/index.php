@@ -1,9 +1,15 @@
 <div class="panel">
-    <div class="panel-heading"><h3><?= lang('corral_cli_heading') ?></h3></div>
+    <div class="panel-heading">
+        <div class="title-bar">
+            <h3 class="title-bar__title"><?= lang('corral_nav_imports') ?></h3>
+            <div class="title-bar__extra-tools">
+                <a class="button button--primary" href="<?= $newUrl ?>"><?= lang('corral_nav_new') ?></a>
+            </div>
+        </div>
+    </div>
     <div class="panel-body">
-        <p><?= lang('corral_cli_intro') ?></p>
-        <?php foreach ($commands as $command) : ?>
-            <pre><code><?= htmlspecialchars($command, ENT_QUOTES, 'UTF-8') ?></code></pre>
-        <?php endforeach; ?>
+        <?= ee('CP/Alert')->get('corral') ?>
+        <p><?= lang('corral_imports_intro') ?></p>
+        <?php $this->embed('ee:_shared/table', $table); ?>
     </div>
 </div>

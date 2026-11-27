@@ -234,10 +234,22 @@ class BundleReader
         return rtrim(PATH_CACHE, '/') . '/' . CORRAL_SLUG;
     }
 
+    /**
+     * Keep a Corral directory out of web reach where the server honours it: an empty
+     * index.html (no listing) and a deny-all .htaccess (Apache). nginx ignores .htaccess:
+     * there, /system must be denied in the server config (ExpressionEngine's own advice),
+     * and Corral's job and bundle directory names are random so they cannot be guessed.
+     */
     public static function guard(string $dir): void
     {
-        if (is_dir($dir) && ! file_exists($dir . '/index.html')) {
+        if (! is_dir($dir)) {
+            return;
+        }
+        if (! file_exists($dir . '/index.html')) {
             file_put_contents($dir . '/index.html', '');
+        }
+        if (! file_exists($dir . '/.htaccess')) {
+            file_put_contents($dir . '/.htaccess', "<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tDeny from all\n</IfModule>\n");
         }
     }
 

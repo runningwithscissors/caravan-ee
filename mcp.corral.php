@@ -1,25 +1,12 @@
 <?php
 
-/**
- * Placeholder control panel page. The full screen (upload, plan review, background run)
- * comes in a later release; until then Corral runs from the EE command line.
- */
-class Corral_mcp
-{
-    public function index()
-    {
-        ee()->lang->loadfile('corral');
+use ExpressionEngine\Service\Addon\Mcp;
 
-        return [
-            'heading' => CORRAL_NAME,
-            'body'    => ee('View')->make('corral:index')->render([
-                'commands' => [
-                    'php system/ee/eecli.php corral:plan <bundle.zip>',
-                    'php system/ee/eecli.php corral:import <bundle.zip> --media-from=<wp-uploads-dir>',
-                    'php system/ee/eecli.php corral:status',
-                    'php system/ee/eecli.php corral:undo --force',
-                ],
-            ]),
-        ];
-    }
+/**
+ * Control panel: routes live in ControlPanel/Routes (Imports, New import, Plan, Run,
+ * Report, Redirects, Undo). Super Admins only (ControlPanel\Page).
+ */
+class Corral_mcp extends Mcp
+{
+    protected $addon_name = 'corral';
 }
