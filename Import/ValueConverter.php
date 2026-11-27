@@ -124,6 +124,12 @@ final class ValueConverter
                         && $this->ctx->plan->contentSetting('builder_html') === 'clean') {
                         $html = $this->cleanBuilder($html, $builder);
                     }
+                    if (is_string($html) && $this->ctx->plan->contentSetting('forms') === 'remove') {
+                        [$html, $removed] = Forms::remove($html);
+                        if ($removed) {
+                            $this->ctx->report->count('content', 'forms removed', $removed);
+                        }
+                    }
 
                     return ['type' => 'wysiwyg', 'value' => $html];
                 case 'content_builder':

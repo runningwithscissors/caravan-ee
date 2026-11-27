@@ -377,8 +377,9 @@ final class Planner
             'content'                 => [
                 'builder_html'    => 'clean',
                 'links'           => 'rewrite',
+                'forms'           => 'keep',
                 'builder_entries' => array_sum(array_column($stats, 'builder')),
-                'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep".',
+                'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove".',
             ],
             'password_protected'      => [
                 'status' => 'closed',

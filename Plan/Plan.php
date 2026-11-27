@@ -265,6 +265,9 @@ final class Plan
         if (! in_array($content['links'] ?? 'rewrite', ['rewrite', 'keep'], true)) {
             $problems[] = 'content.links must be rewrite or keep';
         }
+        if (! in_array($content['forms'] ?? 'keep', ['keep', 'remove'], true)) {
+            $problems[] = 'content.forms must be keep or remove';
+        }
         foreach ((array) ($this->data['seo']['fallbacks'] ?? []) as $source) {
             if (! isset(\BisonDigital\Caravan\Import\SeoImporter::FALLBACKS[$source])) {
                 $problems[] = "seo.fallbacks: unknown source \"{$source}\" (known: " . implode(', ', array_keys(\BisonDigital\Caravan\Import\SeoImporter::FALLBACKS)) . ')';

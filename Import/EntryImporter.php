@@ -187,6 +187,10 @@ final class EntryImporter
                 ? "page-builder content cleaned to plain HTML ({$format}; original in the hidden *_builder_html field)"
                 : "page-builder content imported as rendered HTML ({$format})");
         }
+        $remove = $this->ctx->plan->contentSetting('forms') === 'remove';
+        foreach (Forms::find((string) ($e['content']['rendered'] ?? ''), (array) ($e['content']['shortcodes_used'] ?? [])) as $form) {
+            $this->ctx->report->note('forms to rebuild', "{$e['type']}/{$e['slug']}: {$form['plugin']}, submits to {$form['action']}" . ($remove ? ' (removed)' : ''));
+        }
         if (! empty($e['password_protected'])) {
             $status = $this->ctx->plan->statusFor($e);
             $this->ctx->report->note('entries', "password-protected in WordPress: imported with status {$status} (EE has no per-entry password; see password_protected in the plan)");
