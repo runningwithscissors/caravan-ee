@@ -244,9 +244,9 @@ final class ImportJob
                         break;
                     }
                     $this->inTransaction(fn () => $handler($record));
-                    // Saving an EE entry leaves ~1 MB of cyclic garbage (model graphs). Left for
-                    // PHP's automatic collector, hundreds of entries' worth piled up and
-                    // freeing it overflowed the C stack (segfault, exit 139). Collect per record.
+                    // Saving an EE entry leaves ~1 MB of cyclic garbage (model graphs): collecting
+                    // per record keeps peak memory flat (8 MB over 2,059 posts, was 17 MB). The
+                    // segfaults this was first blamed for were PCRE's JIT on ARM64 (Runtime::prepare).
                     gc_collect_cycles();
                     $n++;
                     $this->maybeCrash();

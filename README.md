@@ -66,8 +66,21 @@ entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 | Post types that are not content | Not public in WordPress (plugin data), or a page-builder template library (Elementor, Beaver Builder, Divi, Oxygen, Bricks, Brizy): channel switched off, with the reason in `import_note`; their taxonomies are skipped with them |
 | Status | publish/future → `open`; draft, pending, private → statuses of the same name (created if missing) |
 | Password-protected entries | `closed` (EE has no per-entry password); set `password_protected.status` to `open` to publish them |
+| Page-builder content | `content.builder_html`: `clean` (default) turns it into plain HTML (see below); `keep` imports the builder's HTML as rendered. Either way the exported HTML is kept in a hidden `{channel}_builder_html` field |
+| Links to the old site | `content.links`: `rewrite` (default) points links to imported entries at their new URLs (site-relative, query and fragment kept); the rest are listed in the report with the reason |
+| Forms | Listed in the report ("Forms to rebuild"): a WordPress form cannot submit after the move. `content.forms`: `keep` (default) or `remove` |
+| SEO without an SEO plugin value | `seo.fallbacks` (default: the sources present, e.g. `hostinger`): another plugin's per-entry title and description are used where the SEO plugin stored none for the entry. Never its robots/noindex settings |
 | Users | `match-or-assign` (default): match members by email, else assign to a fallback member. `match-or-create`: create members with an unusable random password and no email |
 | Media | Copied from `--media-from` into a new upload destination, keeping year/month subfolders; sha256 verified |
+
+**Page-builder content.** Builders wrap every heading and paragraph in layers of elements only
+their own CSS and JavaScript understand (on a real Elementor page: 80 divs, 425 attributes for
+1,100 characters of text). `Import/BuilderHtml.php` removes `data-*` attributes, the builder's
+class names, decorative icons, scripts and layout-only inline styles, unwraps wrappers left with no
+attributes (anything with an `id`, `class`, `role` or `aria-*` stays), and wraps loose inline
+content in paragraphs. Text, headings, lists, tables, images, links, embeds and forms are never
+changed (the acceptance suite checks this on real pages). That Elementor page becomes 4 divs and
+17 attributes. The import report shows the before/after size.
 
 **Names.** EE requires channel titles, category group names and field group names to be unique;
 WordPress labels need not be ("Categories" is the label of most hierarchical taxonomies, and a
@@ -77,8 +90,8 @@ chosen name is reused (each only once); objects an earlier import created keep t
 planning again is stable. The plan is checked for clashes, and the site too, before anything is
 written.
 
-Every default can be changed in the plan file before importing. Comments, menus and
-page-builder conversion are not imported by this release (see `not_mapped` in the plan and the
+Every default can be changed in the plan file before importing. Comments, menus, attachment
+pages and image alt text are not imported by this release (see `not_mapped` in the plan and the
 report).
 
 ## How it works

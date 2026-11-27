@@ -83,6 +83,15 @@ final class PlanForm
         if (isset($data['redirects'])) {
             $data['redirects']['enabled'] = ! empty($post['redirects_enabled']);
         }
+        if (isset($data['seo']) && ! empty($post['seo_fallback_present'])) {
+            $data['seo']['fallbacks'] = ! empty($post['seo_fallback']) ? array_keys((array) ($data['seo']['fallback_entries'] ?? [])) : [];
+        }
+        $choices = ['builder_html' => ['clean', 'keep'], 'links' => ['rewrite', 'keep'], 'forms' => ['keep', 'remove']];
+        foreach ($choices as $key => $allowed) {
+            if (in_array($post['content_' . $key] ?? null, $allowed, true)) {
+                $data['content'][$key] = $post['content_' . $key];
+            }
+        }
 
         $new = new Plan($data);
         $problems = [];

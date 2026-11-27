@@ -45,7 +45,7 @@ class Plan extends Page
                     $new->validate();
                 } else {
                     $post = [];
-                    foreach (['channels', 'fields', 'statuses', 'members', 'upload_destination', 'seo_enabled', 'seo_mode', 'redirects_enabled'] as $key) {
+                    foreach (['channels', 'fields', 'statuses', 'members', 'upload_destination', 'seo_enabled', 'seo_mode', 'seo_fallback', 'seo_fallback_present', 'redirects_enabled', 'content_builder_html', 'content_links', 'content_forms'] as $key) {
                         $value = ee()->input->post($key);
                         if ($value !== false && $value !== null) {
                             $post[$key] = $value;

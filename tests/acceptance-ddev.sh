@@ -181,16 +181,17 @@ sleep 17
 
 # 11. Report --------------------------------------------------------------------------------
 J=$(latest_job); dir=$C/system/user/cache/caravan/jobs/$J
-md=$(x "grep -c '^## ' $dir/report.md; grep -c 'links to the old site rewritten' $dir/report.md")
+md=$(x "grep -c '^## ' $dir/report.md; grep -c '| links to the old site rewritten |' $dir/report.md")
 # Links: every href to the old site still in an RTE field is listed in the report with a reason.
 left=$(x php $A/tests/acceptance/checks.php old-links wordpress-test.ddev.site)
 unlisted=0; for u in $left; do x "grep -qF -- '$u ' $dir/report.md" || unlisted=$((unlisted+1)); done
 rewritten=$(x "grep -oE 'links to the old site rewritten \| [0-9]+' $dir/report.md" | grep -oE '[0-9]+$')
+forms=$(x "grep -c 'WordPress comment form, submits to' $dir/report.md; grep -c 'WordPress search block' $dir/report.md" | tr '\n' ' ')
 redirects=$(x "tail -n +2 $dir/redirects.csv | wc -l" | tr -d ' ')
 # With MetaCraft, SEO is imported: the report must not list it as "not imported".
 stale=0; [[ "$(x php $A/tests/acceptance/checks.php table-exists exp_metacraft_entries)" == yes ]] && stale=$(x "grep -c 'with SEO values' $dir/report.md" | tr -d ' ')
 expected=$(x php $A/tests/acceptance/checks.php redirects-expected $C/$B)
-[[ "$redirects" == "$expected" && "$md" == *$'\n'1 && "$stale" == 0 && "${rewritten:-0}" -gt 0 && "$unlisted" == 0 ]] && r PASS "report.md lists fallbacks and unresolved references; ${rewritten:-0} links to the old site rewritten, the $(echo $left | wc -w | tr -d ' ') left each listed with a reason (SEO not listed as missing); redirects.csv has one row per permalink and old slug" "$(echo $md | cut -d' ' -f1) report sections; redirects.csv rows $redirects (expected $expected)" || r FAIL "report" "md=$md redirects=$redirects expected=$expected"
+[[ "$redirects" == "$expected" && "$md" == *$'\n'1 && "$stale" == 0 && "${rewritten:-0}" -gt 0 && "$unlisted" == 0 && "$forms" == "1 2 " ]] && r PASS "report.md lists fallbacks, unresolved references and the forms to rebuild (search, comment); ${rewritten:-0} links to the old site rewritten, the $(echo $left | wc -w | tr -d ' ') left each listed with a reason (SEO not listed as missing); redirects.csv has one row per permalink and old slug" "$(echo $md | cut -d' ' -f1) report sections; redirects.csv rows $redirects (expected $expected)" || r FAIL "report" "md=$md redirects=$redirects expected=$expected"
 
 # 12. Members: match-or-create ----------------------------------------------------------------
 ee caravan:undo --force >/dev/null

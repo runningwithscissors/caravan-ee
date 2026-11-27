@@ -61,6 +61,7 @@ final class Undo
      */
     public function run(callable $log, ?float $budget = null): bool
     {
+        Runtime::prepare();
         $started = microtime(true);
         $byKind = [];
         foreach ($this->map->rows() as $row) {

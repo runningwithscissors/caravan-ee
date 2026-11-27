@@ -21,6 +21,7 @@ final class JobRunner
      */
     public static function run(ImportJob $job, BundleReader $bundle, Plan $plan, ?float $budget, callable $progress, callable $log, ?Context &$ctx = null): string
     {
+        Runtime::prepare();
         $lock = new Lock();
         if (! $lock->acquire()) {
             return self::LOCKED;

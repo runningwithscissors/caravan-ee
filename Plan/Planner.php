@@ -379,6 +379,7 @@ final class Planner
                 'links'           => 'rewrite',
                 'forms'           => 'keep',
                 'builder_entries' => array_sum(array_column($stats, 'builder')),
+                'form_entries'    => array_sum(array_column($stats, 'forms')),
                 'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove".',
             ],
             'password_protected'      => [
@@ -426,7 +427,7 @@ final class Planner
             $s = [
                 'statuses' => [], 'body' => 0, 'excerpt' => 0, 'featured' => 0, 'parent' => 0,
                 'sticky' => 0, 'comments_open' => 0, 'template' => 0, 'password' => 0, 'seo' => 0,
-                'builder' => 0, 'render_errors' => 0, 'meta_other' => [], 'field_names' => [], 'seo_fallback' => [],
+                'builder' => 0, 'render_errors' => 0, 'meta_other' => [], 'field_names' => [], 'seo_fallback' => [], 'forms' => 0,
             ];
             $cursor = $this->bundle->cursor("content/{$type}.ndjson");
             while (($e = $cursor->next()) !== null) {
@@ -441,6 +442,7 @@ final class Planner
                 $s['template'] += ! in_array($e['template'] ?? null, [null, '', 'default'], true) ? 1 : 0;
                 $s['password'] += ! empty($e['password_protected']) ? 1 : 0;
                 $s['seo'] += ! empty($e['seo']) ? 1 : 0;
+                $s['forms'] += \BisonDigital\Caravan\Import\Forms::find((string) ($e['content']['rendered'] ?? ''), (array) ($e['content']['shortcodes_used'] ?? [])) ? 1 : 0;
                 foreach (\BisonDigital\Caravan\Import\SeoImporter::FALLBACKS as $source => $keys) {
                     if (array_intersect(array_merge($keys['title'], $keys['description']), array_keys((array) ($e['meta_other'] ?? [])))) {
                         $s['seo_fallback'][$source] = ($s['seo_fallback'][$source] ?? 0) + 1;

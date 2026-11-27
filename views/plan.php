@@ -127,6 +127,33 @@ $site = $manifest['site'] ?? [];
                     <select name="seo_mode" <?= $dis ?>>
                         <?php foreach (['fill-empty', 'overwrite'] as $opt) : ?><option value="<?= $opt ?>" <?= ($plan['seo']['mode'] ?? '') === $opt ? 'selected' : '' ?>><?= lang('caravan_seo_' . str_replace('-', '_', $opt)) ?></option><?php endforeach; ?>
                     </select>
+                    <?php if (! empty($plan['seo']['fallback_entries'])) : ?>
+                        <input type="hidden" name="seo_fallback_present" value="1">
+                        <label class="checkbox-label"><input type="checkbox" name="seo_fallback" value="y" <?= ! empty($plan['seo']['fallbacks']) ? 'checked' : '' ?> <?= $dis ?>> <?= sprintf(lang('caravan_seo_fallback'), $e(implode(', ', array_keys($plan['seo']['fallback_entries']))), (int) array_sum($plan['seo']['fallback_entries'])) ?></label>
+                    <?php endif; ?>
+                </div>
+            </fieldset>
+
+            <?php $content = $plan['content'] ?? []; ?>
+            <fieldset>
+                <div class="field-instruct"><label><?= lang('caravan_content') ?></label><em><?= lang('caravan_content_desc') ?></em></div>
+                <div class="field-control">
+                    <?php if (! empty($content['builder_entries'])) : ?>
+                        <p><b><?= sprintf(lang('caravan_builder_html'), (int) $content['builder_entries']) ?></b><br>
+                        <?php foreach (['clean', 'keep'] as $opt) : ?>
+                            <label class="checkbox-label"><input type="radio" name="content_builder_html" value="<?= $opt ?>" <?= ($content['builder_html'] ?? 'clean') === $opt ? 'checked' : '' ?> <?= $dis ?>> <?= lang('caravan_builder_html_' . $opt) ?></label>
+                        <?php endforeach; ?></p>
+                    <?php endif; ?>
+                    <p><b><?= lang('caravan_links') ?></b><br>
+                    <?php foreach (['rewrite', 'keep'] as $opt) : ?>
+                        <label class="checkbox-label"><input type="radio" name="content_links" value="<?= $opt ?>" <?= ($content['links'] ?? 'rewrite') === $opt ? 'checked' : '' ?> <?= $dis ?>> <?= lang('caravan_links_' . $opt) ?></label>
+                    <?php endforeach; ?></p>
+                    <?php if (! empty($content['form_entries'])) : ?>
+                        <p><b><?= sprintf(lang('caravan_forms'), (int) $content['form_entries']) ?></b><br>
+                        <?php foreach (['keep', 'remove'] as $opt) : ?>
+                            <label class="checkbox-label"><input type="radio" name="content_forms" value="<?= $opt ?>" <?= ($content['forms'] ?? 'keep') === $opt ? 'checked' : '' ?> <?= $dis ?>> <?= lang('caravan_forms_' . $opt) ?></label>
+                        <?php endforeach; ?></p>
+                    <?php endif; ?>
                 </div>
             </fieldset>
 

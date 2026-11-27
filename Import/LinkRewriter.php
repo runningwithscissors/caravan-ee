@@ -121,7 +121,9 @@ final class LinkRewriter
             if (isset(self::$terms[$path])) {
                 return [null, self::$terms[$path] . ' archive page'];
             }
-            if (isset($this->map()[rtrim(dirname($path), '/')])) {
+            // Attachment pages live under their parent's URL: /parent/image/ or /parent/attachment/image/.
+            $parent = preg_replace('#(/attachment)?/[^/]+$#', '', $path);
+            if ($parent !== '' && isset($this->map()[$parent])) {
                 return [null, 'attachment page'];
             }
             if (preg_match('#^/(author|\d{4})(/|$)#', $path)) {
