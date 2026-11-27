@@ -23,6 +23,7 @@ class Download extends Page
         'redirects.nginx.conf' => 'text/plain',
         'redirects.htaccess'   => 'text/plain',
         'plan.json'            => 'application/json',
+        'menus.json'           => 'application/json',
     ];
 
     public function process($id = false)

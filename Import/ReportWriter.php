@@ -30,8 +30,13 @@ final class ReportWriter
         $data['not_mapped'] = $this->ctx->plan->get('not_mapped', []);
         $data['source'] = $this->ctx->plan->get('source', []);
 
+        $menus = (new MenuReport($this->ctx))->build();
+        if ($menus) {
+            file_put_contents($dir . '/menus.json', json_encode($menus, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+        }
+
         file_put_contents($dir . '/report.json', json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
-        file_put_contents($dir . '/report.md', $this->markdown($data));
+        file_put_contents($dir . '/report.md', $this->markdown($data) . MenuReport::markdown($menus));
     }
 
     private function markdown(array $data): string

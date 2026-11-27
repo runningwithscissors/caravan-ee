@@ -20,7 +20,7 @@ class Report extends Page
         $html = $md === false ? '' : ee()->typography->markdown($md);
 
         $files = [];
-        foreach (['report.json', 'redirects.csv', 'redirects.nginx.conf', 'redirects.htaccess', 'plan.json'] as $file) {
+        foreach (['report.json', 'redirects.csv', 'redirects.nginx.conf', 'redirects.htaccess', 'plan.json', 'menus.json'] as $file) {
             if (is_file($job->dir() . '/' . $file)) {
                 $files[$file] = $this->link('download/' . $job->id(), ['file' => $file]);
             }
