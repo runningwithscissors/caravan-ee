@@ -138,7 +138,7 @@ final class ImportJob
             'members'    => ['members'],
             'categories' => ['categories', 'category_parents'],
             'media'      => $withMedia ? ['media'] : [],
-            'entries'    => array_merge($entries, $refs),
+            'entries'    => array_merge($entries, ! empty($plan->get('structure')['enabled']) && StructureTree::available() ? ['structure_tree'] : [], $refs),
             'comments'   => ! empty($plan->get('comments')['import']) && CommentImporter::available() ? ['comments'] : [],
             'seo'        => $seo,
             'redirects'  => $redirects,
@@ -223,6 +223,12 @@ final class ImportJob
 
                 if ($phase === 'structure') {
                     (new StructureApplier($ctx))->apply();
+                    $progress($phase, 1, 1);
+                    $this->advance();
+                    continue;
+                }
+                if ($phase === 'structure_tree') {
+                    (new StructureTree($ctx))->build();
                     $progress($phase, 1, 1);
                     $this->advance();
                     continue;

@@ -382,7 +382,7 @@ final class Planner
                 'form_entries'    => array_sum(array_column($stats, 'forms')),
                 'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove".',
             ],
-        ] + $this->commentsPlan() + [
+        ] + $this->commentsPlan() + $this->structurePlan($types, $channels) + [
             'password_protected'      => [
                 'status' => 'closed',
                 'note'   => 'Entries password-protected in WordPress. EE has no per-entry password: "closed" keeps them off the site, "open" publishes them. Private and draft entries keep their own status.',
@@ -510,6 +510,94 @@ final class Planner
             'note'     => ! $available ? 'The Comment module is not installed, so comments are not imported.'
                 : 'Comments go into EE\'s Comment module: statuses map WordPress → EE (o open, p pending, c closed, s spam; null skips). EE comments are flat: replies become comments on the same entry.',
         ]];
+    }
+
+    /**
+     * plan.structure, only for bundles with menus (format 1.1), so a 1.0 bundle's plan is
+     * unchanged. On when Structure is installed and a hierarchical post type has entries.
+     *
+     * @param array<string, array> $types    Post types in the bundle.
+     * @param array[]              $channels Planned channels.
+     */
+    private function structurePlan(array $types, array $channels): array
+    {
+        if (! $this->bundle->hasFile('menus.ndjson')) {
+            return [];
+        }
+        $available = \BisonDigital\Caravan\Import\StructureTree::available();
+        $imported = array_column(array_filter($channels, fn ($c) => ! empty($c['import']) && $c['entries'] > 0), 'post_type');
+        $pageTypes = array_values(array_filter($imported, fn ($t) => ! empty($types[$t]['hierarchical'])));
+
+        // The listing parent for posts: WordPress's posts page, else a page at the posts' permalink base.
+        $reading = (array) ($this->bundle->manifest()['site']['reading'] ?? []);
+        $listings = [];
+        if (in_array('post', $imported, true) && in_array('page', $pageTypes, true)) {
+            $postsPage = (int) ($reading['page_for_posts'] ?? 0);
+            if (! $postsPage) {
+                $base = trim((string) preg_replace('#%[a-z_]+%.*$#', '', (string) ($this->bundle->manifest()['site']['permalink_structure'] ?? '')), '/');
+                if ($base !== '') {
+                    $cursor = $this->bundle->cursor('content/page.ndjson');
+                    while (($e = $cursor->next()) !== null) {
+                        if (trim((string) parse_url((string) ($e['permalink'] ?? ''), PHP_URL_PATH), '/') === $base) {
+                            $postsPage = (int) $e['id'];
+                        }
+                    }
+                    $cursor->close();
+                }
+            }
+            if ($postsPage) {
+                $listings['post'] = $postsPage;
+            }
+        }
+
+        // Templates: what the site already uses for Structure pages and listings.
+        $tpl = fn (string $role) => (int) ee()->db->select('template_id')->where(['site_id' => $this->siteId, 'type' => $role])->where('template_id >', 0)->limit(1)->get('structure_channels')->row('template_id');
+        $main = $this->mainMenu();
+
+        return ['structure' => [
+            'enabled'             => $available && $pageTypes !== [],
+            'page_channels'       => $pageTypes,
+            'listings'            => (object) $listings,
+            'main_menu'           => $main,
+            'template_id'         => $tpl('page'),
+            'listing_template_id' => $tpl('listing'),
+            'hide_unlisted'       => true,
+            'note'                => ! $available ? 'Structure is not installed: pages keep the plan\'s URL patterns.'
+                : 'Pages go into Structure: the front page as home (/), then the main menu\'s pages in its order and nesting, then the rest under their WordPress parents' . ' (hidden from navigation when hide_unlisted). listings: post type → WordPress page ID it is listed under. template_id 0 = no template: set one in Structure\'s channel settings.',
+        ]];
+    }
+
+    /**
+     * The menu WordPress shows as the main one: assigned to a primary/header location, else the
+     * header area of a block theme, else WordPress's fallback, else named like a main menu, else
+     * the one with the most entry links.
+     *
+     * @return array{id: int, source: string, name: string, why: string}|null
+     */
+    private function mainMenu(): ?array
+    {
+        $menus = [];
+        $cursor = $this->bundle->cursor('menus.ndjson');
+        while (($m = $cursor->next()) !== null) {
+            $menus[] = $m;
+        }
+        $cursor->close();
+        $rules = [
+            'assigned to the primary location' => fn ($m) => (bool) array_intersect(array_map('strtolower', $m['locations']), ['primary', 'main', 'main-menu', 'primary-menu', 'menu-1', 'top', 'header-menu']),
+            'shown in the header'              => fn ($m) => in_array('header', $m['locations'], true),
+            'WordPress\'s fallback navigation' => fn ($m) => in_array('fallback', $m['locations'], true),
+            'named like a main menu'           => fn ($m) => (bool) preg_match('/\b(main|primary|header|top)\b/i', (string) $m['name']),
+        ];
+        foreach ($rules as $why => $test) {
+            foreach ($menus as $m) {
+                if ($m['items'] && $test($m)) {
+                    return ['id' => $m['id'], 'source' => $m['source'], 'name' => $m['name'], 'why' => $why];
+                }
+            }
+        }
+        usort($menus, fn ($a, $b) => count(array_filter($b['items'], fn ($i) => $i['kind'] === 'entry')) <=> count(array_filter($a['items'], fn ($i) => $i['kind'] === 'entry')));
+
+        return $menus && $menus[0]['items'] ? ['id' => $menus[0]['id'], 'source' => $menus[0]['source'], 'name' => $menus[0]['name'], 'why' => 'the most links to entries'] : null;
     }
 
     // ---------------------------------------------------------------- names

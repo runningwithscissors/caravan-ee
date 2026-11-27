@@ -43,6 +43,11 @@ final class UrlBuilder
         }
         $channelId = (int) $row['channel_id'];
 
+        // Pages Caravan placed in Structure: Structure decides their URI.
+        if (! empty($this->ctx->plan->get('structure')['enabled']) && ($uri = StructureTree::uriFor($entryId)) !== null) {
+            return Redirects::normalize($uri);
+        }
+
         if ($this->metacraftPattern($channelId) !== null) {
             $uri = ee('metacraft:ChannelUrlProvider')->uriFor($row, $this->ctx->siteId);
             if ($uri !== null && $uri !== '') {

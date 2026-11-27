@@ -71,6 +71,16 @@ final class Undo
 
         $this->metacraftBefore($byKind, $log);
 
+        // Structure nodes and channel roles first, through Structure's own delete.
+        $pages = array_map(fn ($r) => (int) $r['ee_id'], array_filter($byKind['structure_page'] ?? [], fn ($r) => $r['created_by_caravan']));
+        if ($pages || ! empty($byKind['structure_channel'])) {
+            StructureTree::undo($pages, $byKind['structure_channel'] ?? []);
+            $roles = array_map(fn ($r) => (int) $r['ee_id'], $byKind['structure_channel'] ?? []);
+            $pages && $this->forget('structure_page', $pages);
+            $roles && $this->forget('structure_channel', $roles);
+            $log(sprintf('Removed %d Structure pages', count($pages)));
+        }
+
         foreach (self::ORDER as $kind => [$model, $pk]) {
             $ids = [];
             foreach ($byKind[$kind] ?? [] as $row) {

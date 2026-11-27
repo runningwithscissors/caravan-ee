@@ -280,6 +280,19 @@ final class Plan
                 }
             }
         }
+        if (! empty($this->data['structure']['enabled'])) {
+            $types = array_column($this->channels(), 'post_type');
+            foreach ((array) ($this->data['structure']['page_channels'] ?? []) as $t) {
+                if (! in_array($t, $types, true)) {
+                    $problems[] = "structure.page_channels: {$t} is not an imported channel";
+                }
+            }
+            foreach ((array) ($this->data['structure']['listings'] ?? []) as $t => $page) {
+                if (! in_array($t, $types, true) || ! is_numeric($page)) {
+                    $problems[] = "structure.listings: {$t} must be an imported channel listed under a WordPress page ID";
+                }
+            }
+        }
         $pp = (string) ($this->data['password_protected']['status'] ?? 'closed');
         if (! in_array($pp, array_merge(['open', 'closed'], array_values((array) ($this->data['statuses'] ?? []))), true)) {
             $problems[] = "password_protected.status \"{$pp}\" must be open, closed or a status the plan maps to";
