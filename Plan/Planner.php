@@ -236,6 +236,10 @@ final class Planner
                 $core[] = $this->coreSpec($coreKey, $name . '_body', $label . ' body', 'rte', ['core' => 'content', 'content_source' => 'rendered']);
                 $core[] = $this->coreSpec($coreKey, $name . '_wp_raw', $label . ' WordPress source', 'textarea', ['core' => 'content_raw'], ['hidden' => true]);
             }
+            if ($s['builder']) {
+                // The page builder's HTML exactly as exported, whatever content.builder_html does to the body.
+                $core[] = $this->coreSpec($coreKey, $name . '_builder_html', $label . ' page-builder HTML', 'textarea', ['core' => 'content_builder'], ['hidden' => true]);
+            }
             if ($s['excerpt']) {
                 $core[] = $this->coreSpec($coreKey, $name . '_excerpt', 'Excerpt', 'textarea', ['core' => 'excerpt']);
             }
@@ -360,6 +364,11 @@ final class Planner
                 'status'  => 301,
                 'note'    => 'Off by default. Patterns mirror the WordPress URLs, so a site built to match them needs no redirects; turn this on after setting the EE URL patterns.',
             ],
+            'content'                 => [
+                'builder_html'    => 'clean',
+                'builder_entries' => array_sum(array_column($stats, 'builder')),
+                'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep".',
+            ],
             'password_protected'      => [
                 'status' => 'closed',
                 'note'   => 'Entries password-protected in WordPress. EE has no per-entry password: "closed" keeps them off the site, "open" publishes them. Private and draft entries keep their own status.',
@@ -410,7 +419,8 @@ final class Planner
             $cursor = $this->bundle->cursor("content/{$type}.ndjson");
             while (($e = $cursor->next()) !== null) {
                 $s['statuses'][$e['status']] = ($s['statuses'][$e['status']] ?? 0) + 1;
-                $s['body'] += ($e['content']['raw'] ?? '') !== '' ? 1 : 0;
+                // Builder pages have no raw content (it lives in the builder's own data), only rendered HTML.
+                $s['body'] += (($e['content']['raw'] ?? '') !== '' || ($e['content']['rendered'] ?? '') !== '') ? 1 : 0;
                 $s['excerpt'] += ($e['excerpt'] ?? '') !== '' ? 1 : 0;
                 $s['featured'] += ! empty($e['featured_media']) ? 1 : 0;
                 $s['parent'] += ! empty($e['parent']) ? 1 : 0;

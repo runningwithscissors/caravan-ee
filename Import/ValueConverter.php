@@ -36,6 +36,28 @@ final class ValueConverter
     /**
      * Does this spec (or anything inside it) hold references to other entries?
      */
+    /** The page builder that made an entry ("elementor"…), from content.format "builder:…". */
+    public static function builder(array $entry): ?string
+    {
+        $format = (string) ($entry['content']['format'] ?? '');
+
+        return str_starts_with($format, 'builder:') ? substr($format, 8) : null;
+    }
+
+    private function cleanBuilder(string $html, string $builder): string
+    {
+        $r = BuilderHtml::clean($html, $builder);
+        $s = $r['stats'];
+        if ($s) {
+            $this->ctx->report->count('content', 'page-builder entries cleaned');
+            $this->ctx->report->count('content', 'page-builder bytes before cleaning', (int) $s['bytes_before']);
+            $this->ctx->report->count('content', 'page-builder bytes after cleaning', (int) $s['bytes_after']);
+            $this->ctx->report->count('content', 'page-builder wrappers unwrapped', (int) $s['unwrapped']);
+        }
+
+        return $r['html'];
+    }
+
     public static function hasReferences(array $spec): bool
     {
         if (($spec['type'] ?? null) === 'relationship') {
@@ -98,7 +120,14 @@ final class ValueConverter
                         $html = $context['content']['raw'] ?? null; // rendering threw in WordPress
                     }
 
+                    if ($field === 'rendered' && is_string($html) && ($builder = self::builder($context)) !== null
+                        && $this->ctx->plan->contentSetting('builder_html') === 'clean') {
+                        $html = $this->cleanBuilder($html, $builder);
+                    }
+
                     return ['type' => 'wysiwyg', 'value' => $html];
+                case 'content_builder':
+                    return ['type' => 'textarea', 'value' => self::builder($context) !== null ? ($context['content']['rendered'] ?? null) : null];
                 case 'content_raw':
                     return ['type' => 'textarea', 'value' => $context['content']['raw'] ?? null];
                 case 'excerpt':

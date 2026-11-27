@@ -112,6 +112,9 @@ final class Output
         if (isset($data['redirects'])) {
             $cli->write('Redirects: ' . ($data['redirects']['enabled'] ? 'on (' . $data['redirects']['status'] . ')' : 'off') . ' — patterns: ' . implode(', ', array_map(fn ($c) => $c['name'] . ' ' . ($c['url_pattern'] ?? '—'), $plan->channels())));
         }
+        if (! empty($data['content']['builder_entries'])) {
+            $cli->write('Content:   page-builder HTML ' . $plan->contentSetting('builder_html') . " ({$data['content']['builder_entries']} entries; the original is kept in hidden *_builder_html fields)");
+        }
         if (isset($data['seo'])) {
             $cli->write('SEO:       ' . ($data['seo']['enabled'] ? 'on, ' . $data['seo']['mode'] . ' — ' : 'off — ') . $data['seo']['note']);
         }

@@ -48,6 +48,13 @@ final class ReportWriter
         }
         $md .= sprintf("| redirects | rows in redirects.csv | %d |\n\n", $data['redirects']);
 
+        $content = $data['counts']['content'] ?? [];
+        if (! empty($content['page-builder entries cleaned'])) {
+            $md .= "## Page-builder content\n\n";
+            $md .= sprintf("%d entries cleaned to plain HTML: %s KB → %s KB, %d wrapper elements removed. ", $content['page-builder entries cleaned'], number_format(($content['page-builder bytes before cleaning'] ?? 0) / 1024, 1), number_format(($content['page-builder bytes after cleaning'] ?? 0) / 1024, 1), $content['page-builder wrappers unwrapped'] ?? 0);
+            $md .= "The HTML exactly as exported is kept in each channel's hidden `{channel}_builder_html` field; set `content.builder_html` to `keep` in the plan to import it unchanged.\n\n";
+        }
+
         $notes = $data['notes'];
         $sections = [
             'fallbacks'                                     => ['Fields imported with a fallback', 'These WordPress fields have no exact EE equivalent; values were kept in the form described.'],
@@ -80,7 +87,7 @@ final class ReportWriter
             'comments_open'      => 'with comments open',
             'template'           => 'with a custom template',
             'password_protected' => 'password-protected (EE has no per-entry password: status set by password_protected in the plan)',
-            'builder_content'    => 'built with a page builder (imported as rendered HTML)',
+            'builder_content'    => 'built with a page builder (' . ($this->ctx->plan->contentSetting('builder_html') === 'clean' ? 'cleaned to plain HTML; the original is in the hidden *_builder_html field' : 'imported as rendered HTML') . ')',
             'render_errors'      => 'that WordPress could not render',
         ];
         if (! empty($this->ctx->plan->get('seo', [])['enabled'])) {

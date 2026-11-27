@@ -190,6 +190,14 @@ final class Plan
         return $out;
     }
 
+    /** A content.* setting, with the default a plan written before it existed gets. */
+    public function contentSetting(string $key): string
+    {
+        $defaults = ['builder_html' => 'clean', 'links' => 'rewrite', 'forms' => 'keep'];
+
+        return (string) ($this->data['content'][$key] ?? $defaults[$key] ?? '');
+    }
+
     public static function imports(array $spec): bool
     {
         return ! empty($spec['type']) && ($spec['import'] ?? true) !== false;
@@ -249,6 +257,10 @@ final class Plan
                 }
                 $seen[$k] = true;
             }
+        }
+        $content = (array) ($this->data['content'] ?? []);
+        if (! in_array($content['builder_html'] ?? 'clean', ['clean', 'keep'], true)) {
+            $problems[] = 'content.builder_html must be clean or keep';
         }
         $pp = (string) ($this->data['password_protected']['status'] ?? 'closed');
         if (! in_array($pp, array_merge(['open', 'closed'], array_values((array) ($this->data['statuses'] ?? []))), true)) {

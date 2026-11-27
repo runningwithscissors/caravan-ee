@@ -183,7 +183,9 @@ final class EntryImporter
     {
         $format = (string) ($e['content']['format'] ?? '');
         if (str_starts_with($format, 'builder:')) {
-            $this->ctx->report->note('entries', "page-builder content imported as rendered HTML ({$format})");
+            $this->ctx->report->note('entries', $this->ctx->plan->contentSetting('builder_html') === 'clean'
+                ? "page-builder content cleaned to plain HTML ({$format}; original in the hidden *_builder_html field)"
+                : "page-builder content imported as rendered HTML ({$format})");
         }
         if (! empty($e['password_protected'])) {
             $status = $this->ctx->plan->statusFor($e);
