@@ -4,10 +4,9 @@ namespace BisonDigital\Corral\Commands;
 
 use BisonDigital\Corral\Bundle\BundleInvalid;
 use BisonDigital\Corral\Bundle\BundleReader;
-use BisonDigital\Corral\Import\Context;
 use BisonDigital\Corral\Import\ImportJob;
+use BisonDigital\Corral\Import\JobRunner;
 use BisonDigital\Corral\Import\Lock;
-use BisonDigital\Corral\Import\Report;
 use BisonDigital\Corral\Plan\Plan;
 use ExpressionEngine\Cli\Cli;
 
@@ -16,21 +15,13 @@ use ExpressionEngine\Cli\Cli;
  */
 final class Runner
 {
-    public static function run(Cli $cli, ImportJob $job, BundleReader $bundle, Plan $plan, bool $debug): void
+    public static function run(Cli $cli, ImportJob $job, BundleReader $bundle, Plan $plan, bool $debug, ?float $slice = null): void
     {
-        $lock = new Lock();
-        if (! $lock->acquire()) {
-            $cli->fail('Another Corral import or undo is running (database connection ' . $lock->holder() . '). Wait for it to finish, then run: php system/ee/eecli.php corral:resume ' . $job->id());
-        }
-
-        $options = $job->options();
-        $ctx = new Context($bundle, $plan, new Report(), (int) (ee()->config->item('site_id') ?: 1), $options['media_from'] ?? null, ! empty($options['dry_run']), fn (string $m) => $cli->write($m));
-        $job->attach($ctx);
-
         $cli->write("Job {$job->id()}");
         $last = '';
+        $ctx = null;
         try {
-            $job->run(function (string $phase, int $done, ?int $total) use ($cli, $debug, &$last) {
+            $result = JobRunner::run($job, $bundle, $plan, $slice, function (string $phase, int $done, ?int $total) use ($cli, $debug, &$last) {
                 $line = sprintf('  %-24s %s', $phase, $total ? "{$done}/{$total}" : 'done');
                 if ($debug) {
                     $line .= sprintf('   memory %.1f MB, peak %.1f MB', memory_get_usage() / 1048576, memory_get_peak_usage() / 1048576);
@@ -39,9 +30,8 @@ final class Runner
                     $cli->write($line);
                 }
                 $last = $phase;
-            });
+            }, fn (string $m) => $cli->write($m), $ctx);
         } catch (\Throwable $e) {
-            $lock->release();
             $cli->error('Import failed: ' . $e->getMessage());
             $cli->write('The job was kept. Fix the cause, then resume with: php system/ee/eecli.php corral:resume ' . $job->id());
             if ($debug) {
@@ -49,7 +39,14 @@ final class Runner
             }
             exit(1);
         }
-        $lock->release();
+
+        if ($result === JobRunner::LOCKED) {
+            $cli->fail('Another Corral import or undo is running (database connection ' . (new Lock())->holder() . '). Wait for it to finish, then run: php system/ee/eecli.php corral:resume ' . $job->id());
+        }
+        if ($result === 'paused') {
+            $cli->info(sprintf('Slice done; the job is paused at %s. Continue with: php system/ee/eecli.php corral:resume %s', $job->currentPhase(), $job->id()));
+            exit(0);
+        }
 
         $cli->info('Import finished.');
         foreach ($ctx->report->toArray()['counts'] as $phase => $counts) {

@@ -15,8 +15,9 @@ class CommandResume extends Cli
     public $signature = 'corral:resume';
     public $description = 'Continues a failed or interrupted import from its last committed batch, with the same plan and options.';
     public $summary = 'Resume an interrupted import.';
-    public $usage = 'php eecli.php corral:resume <job_id> [--debug]';
+    public $usage = 'php eecli.php corral:resume <job_id> [--slice=<seconds>] [--debug]';
     public $commandOptions = [
+        'slice:'      => 'Run one slice of at most this many seconds, then pause (resume continues).',
         'debug' => 'Print memory use per batch, and stack traces on failure.',
     ];
 
@@ -35,6 +36,7 @@ class CommandResume extends Cli
         $bundle = Runner::openBundle($this, $job->bundlePath());
         $plan = Plan::load($job->planPath());
         $this->write(sprintf('Resuming at %s.', $job->currentPhase()));
-        Runner::run($this, $job, $bundle, $plan, (bool) $this->option('--debug', false));
+        $slice = $this->option('--slice');
+        Runner::run($this, $job, $bundle, $plan, (bool) $this->option('--debug', false), $slice === null ? null : max(1.0, (float) $slice));
     }
 }

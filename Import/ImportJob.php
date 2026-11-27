@@ -181,12 +181,16 @@ final class ImportJob
     }
 
     /**
-     * Run every remaining phase.
+     * Run every remaining phase (CLI), or until $budget seconds are spent (one slice: the
+     * control panel, `--slice`). A slice stops only between batches, saves its state and
+     * leaves the job `paused`.
      *
      * @param callable(string $phase, int $done, ?int $total): void $progress
+     * @return bool Whether the job finished.
      */
-    public function run(callable $progress): void
+    public function run(callable $progress, ?float $budget = null): bool
     {
+        $started = microtime(true);
         $ctx = $this->ctx;
         // Neither query log may grow for the life of a long import.
         ee()->db->save_queries = false;
@@ -241,6 +245,13 @@ final class ImportJob
                     $this->save();
                 }
                 Runtime::betweenBatches($ctx);
+
+                if ($budget !== null && microtime(true) - $started >= $budget && $this->state['phase_index'] < count($this->state['phases'])) {
+                    $this->state['status'] = 'paused';
+                    $this->save();
+
+                    return false;
+                }
             }
         } catch (\Throwable $e) {
             $this->state['status'] = 'failed';
@@ -252,6 +263,47 @@ final class ImportJob
 
         $this->state['status'] = 'finished';
         $this->save();
+
+        return true;
+    }
+
+    /**
+     * Run one slice of at most $seconds (whole batches). Convenience for run().
+     */
+    public function runFor(float $seconds, callable $progress): bool
+    {
+        return $this->run($progress, $seconds);
+    }
+
+    /**
+     * Status for people: a job left `running` whose lock nobody holds (its process ended
+     * or was killed) is `paused`, ready to resume.
+     */
+    public function displayStatus(): string
+    {
+        $status = (string) ($this->state['status'] ?? '');
+        if ($status === 'running' && (new Lock())->holder() === null) {
+            return 'paused';
+        }
+
+        return $status;
+    }
+
+    public function startedBy(): int
+    {
+        return (int) ($this->state['options']['started_by'] ?? 0);
+    }
+
+    /** Progress of the current phase: [phase, done, total]. */
+    public function progress(): array
+    {
+        $phase = $this->currentPhase();
+        $total = null;
+        if (! in_array($phase, ['structure', 'report', 'finished'], true) && $this->ctx) {
+            $total = $this->fileFor($phase)[1];
+        }
+
+        return [$phase, (int) ($this->state['done'] ?? 0), $total];
     }
 
     public function currentPhase(): string

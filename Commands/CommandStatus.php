@@ -26,7 +26,7 @@ class CommandStatus extends Cli
                 $this->fail("No import job {$id}.");
             }
             $s = $job->state();
-            $this->write("Job {$id}: {$s['status']} at {$job->currentPhase()} (offset {$s['offset']})");
+            $this->write("Job {$id}: {$job->displayStatus()} at {$job->currentPhase()} (offset {$s['offset']})");
             if (! empty($s['error'])) {
                 $this->error($s['error']);
                 $this->write('Resume with: php system/ee/eecli.php corral:resume ' . $id);
@@ -39,7 +39,7 @@ class CommandStatus extends Cli
 
         $rows = [];
         foreach (ImportJob::all() as $row) {
-            $rows[] = [$row['job_id'], $row['status'], $row['phase'], date('Y-m-d H:i', (int) $row['created_at']), $row['error'] ? mb_substr($row['error'], 0, 50) : ''];
+            $rows[] = [$row['job_id'], ImportJob::load($row['job_id'])->displayStatus(), $row['phase'], date('Y-m-d H:i', (int) $row['created_at']), $row['error'] ? mb_substr($row['error'], 0, 50) : ''];
         }
         if (! $rows) {
             $this->write('No import jobs.');

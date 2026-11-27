@@ -6,7 +6,8 @@
 #
 # Prints PASS/FAIL/INFO lines with evidence and exits non-zero when any check fails.
 # It undoes any previous import first, imports several times, and ends with the fixture
-# imported. The uninstall check runs inside a DDEV snapshot that is restored afterwards.
+# imported. The uninstall check saves Corral's two tables first and restores them afterwards
+# (verified), so the imported content stays undoable.
 set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -32,6 +33,7 @@ x "rm -rf $T; mkdir -p $T"
 ee corral:undo --force >/dev/null
 ddev mysql -e "DELETE FROM exp_corral_jobs" 2>/dev/null
 checksums > /tmp/corral-acc-pristine
+pages_pristine=$(x php $A/tests/acceptance/checks.php site-pages)
 
 # 1. Bundle gate ------------------------------------------------------------------------------
 out=$(ee corral:plan $B --plan=$T/plan.json)
@@ -110,6 +112,16 @@ same=$(x php $A/tests/acceptance/checks.php same $T/dump-clean.json $T/dump-resu
 dupes=$(q "SELECT COUNT(*) - COUNT(DISTINCT channel_id, url_title) FROM exp_channel_titles")
 [[ "$crash" == 1 && "$same" == identical && "$dupes" == 0 ]] && r PASS "crash mid-entries + corral:resume = clean import, no duplicates" "died in $phase with $mid entries written; resumed; dump $same; duplicate URL titles: $dupes" || r FAIL "resume" "crash=$crash phase=$phase same=$same dupes=$dupes"
 
+# 9b. Slices (the control panel's mode): the same import driven by 2-second slices ---------------
+ee corral:undo --force >/dev/null
+first=$(ee corral:import $B --plan=$T/plan.json --media-from=$MEDIA --slice=1 --batch-size=10)
+J=$(latest_job); first_status=$(q "SELECT status FROM exp_corral_jobs WHERE job_id='$J'"); slices=1
+while [[ $slices -lt 120 ]] && ! ee corral:resume $J --slice=1 | grep -qE "Import finished|already finished"; do slices=$((slices+1)); done
+final=$(q "SELECT status FROM exp_corral_jobs WHERE job_id='$J'")
+x "php $A/tests/acceptance/dump-entries.php > $T/dump-slices.json"
+same=$(x php $A/tests/acceptance/checks.php same $T/dump-clean.json $T/dump-slices.json)
+[[ "$first" == *"Slice done"* && "$first_status" == paused && "$final" == finished && "$same" == identical ]] && r PASS "an import driven only by 1-second slices pauses between them and equals a CLI import" "first slice left the job $first_status; $((slices+1)) slices in all; final $final; dump $same" || r FAIL "slices" "first=$first_status final=$final slices=$slices same=$same"
+
 # 10. Lock ----------------------------------------------------------------------------------
 (ddev mysql -N -e "SELECT GET_LOCK('corral_import_db', 0), SLEEP(20)" >/dev/null 2>&1 &)
 sleep 4
@@ -143,8 +155,10 @@ checksums > /tmp/corral-acc-undone
 d=$(diff /tmp/corral-acc-pristine /tmp/corral-acc-undone | grep '^>' | awk '{print $2}' | tr '\n' ' ')
 left=$(x "ls $C/uploads/wp 2>/dev/null | wc -l" | tr -d ' ')
 reindex_only=$(q "SELECT COUNT(*) FROM exp_config WHERE \`key\`='search_reindex_needed'")
-if [[ -z "$d" || ( "$d" == "db.exp_config " && "$reindex_only" == 1 ) ]] && [[ "$left" == 0 ]]; then
-  r PASS "undo returns every exp_* table to its pre-import checksum and removes the files" "tables differing: ${d:-none}(exp_config holds only EE's own search_reindex_needed timestamp, set by its fieldtypes); files left: $left"
+pages_now=$(x php $A/tests/acceptance/checks.php site-pages)
+other=$(echo "$d" | tr ' ' '\n' | grep -vxE 'db\.exp_config|db\.exp_sites|' | tr '\n' ' ')
+if [[ -z "$other" && "$reindex_only" == 1 && "$pages_now" == "$pages_pristine" ]] && [[ "$left" == 0 ]]; then
+  r PASS "undo returns every exp_* table to its pre-import checksum and removes the files" "tables differing: ${d:-none}(exp_config: only EE's search_reindex_needed timestamp; exp_sites: Structure's site_pages URIs and templates unchanged); files left: $left"
 else r FAIL "undo" "differing: $d; files left: $left"; fi
 
 # 14. Memory (informational; needs import-bundles/big-2000.zip, see tests/fixtures/README.md) --
@@ -163,12 +177,17 @@ lint=$(x "find $A -name '*.php' -not -path '*/tests/*' -print0 | xargs -0 -n1 ph
 
 ee corral:import $B --plan=$T/plan.json --media-from=$MEDIA >/dev/null
 entries=$(q "SELECT COUNT(*) FROM exp_channel_titles")
-ddev snapshot --name=corral-acc >/dev/null 2>&1
+ids_before=$(q "SELECT COUNT(*) FROM exp_corral_ids")
+ddev exec -s db "mysqldump db exp_corral_ids exp_corral_jobs > /tmp/corral-acc-tables.sql" 2>/dev/null
 un=$(ee addons:uninstall --addon=corral | tail -1)
 tables=$(q "SHOW TABLES LIKE 'exp_corral%'" | wc -l | tr -d ' '); kept=$(q "SELECT COUNT(*) FROM exp_channel_titles")
 in=$(ee addons:install --addon=corral | tail -1); tables2=$(q "SHOW TABLES LIKE 'exp_corral%'" | wc -l | tr -d ' ')
-ddev snapshot restore corral-acc >/dev/null 2>&1; ddev snapshot --cleanup --name=corral-acc -y >/dev/null 2>&1
-[[ "$tables" == 0 && "$kept" == "$entries" && "$tables2" == 2 ]] && r PASS "uninstall drops exp_corral_* and leaves imported content; install recreates them" "$un; corral tables after uninstall: $tables; entries kept: $kept/$entries; after install: $tables2 (snapshot restored)" || r FAIL "install/uninstall" "tables=$tables kept=$kept/$entries tables2=$tables2"
+ddev exec -s db "mysql db < /tmp/corral-acc-tables.sql && rm -f /tmp/corral-acc-tables.sql" 2>/dev/null
+ids_after=$(q "SELECT COUNT(*) FROM exp_corral_ids")
+if [[ "$ids_after" != "$ids_before" ]]; then
+  r FAIL "restore Corral's tables after the uninstall check" "identity rows before $ids_before, after $ids_after: the imported content is no longer undoable. Rebuild the test site."
+fi
+[[ "$tables" == 0 && "$kept" == "$entries" && "$tables2" == 2 && "$ids_after" == "$ids_before" ]] && r PASS "uninstall drops exp_corral_* and leaves imported content; install recreates them" "$un; corral tables after uninstall: $tables; entries kept: $kept/$entries; after install: $tables2; identity rows restored: $ids_after/$ids_before" || r FAIL "install/uninstall" "tables=$tables kept=$kept/$entries tables2=$tables2"
 
 # Summary ----------------------------------------------------------------------------------
 pass=0; fail=0

@@ -127,6 +127,19 @@ switch ($cmd) {
         echo "ok\n";
         break;
 
+    case 'site-pages':
+        // Structure rewrites site_pages.url (to its {base_url}/index.php/ default) whenever an entry
+        // is saved or deleted; the page URIs and templates are what matter.
+        $r = $db()->query('SELECT site_pages FROM exp_sites')->fetch_all(MYSQLI_ASSOC);
+        $out = [];
+        foreach ($r as $row) {
+            foreach ((array) unserialize(base64_decode((string) $row['site_pages'])) as $site => $pages) {
+                $out[$site] = ['uris' => $pages['uris'] ?? [], 'templates' => $pages['templates'] ?? []];
+            }
+        }
+        echo md5(json_encode($out)), "\n";
+        break;
+
     case 'same':
         echo (is_file($a) && is_file($b) && md5_file($a) === md5_file($b)) ? "identical\n" : "different\n";
         break;

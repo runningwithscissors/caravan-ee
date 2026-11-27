@@ -72,4 +72,4 @@ The acceptance run undoes any previous import, then covers the bundle gate, the 
 structure, a full import with field-level spot checks, content rewriting, members, idempotency,
 crash + resume (via `CORRAL_DEBUG_DIE_AFTER_RECORDS`, a constant or environment variable),
 locking, the report, undo, memory (with `import-bundles/big-2000.zip` when present) and
-install/uninstall (inside a DDEV snapshot).
+install/uninstall (Corral's tables are saved first and restored, verified).
