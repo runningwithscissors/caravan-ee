@@ -1,7 +1,8 @@
 # Fixtures
 
-`caravan-fixture.zip` is a Caravan for WordPress 0.2.0 bundle (format 1.0) of the WordPress dev site (~/ddev/wordpress-test), exported
-with `--no-pii` so it holds no email addresses:
+`caravan-fixture.zip` is a Caravan for WordPress 0.3.0 bundle (format 1.1) of the WordPress dev site (~/ddev/wordpress-test), exported
+with `--no-pii` so it holds no email or IP addresses. `caravan-fixture-1.0.zip` is the earlier
+0.2.0 export (format 1.0), kept to check that 1.0 bundles still import as before:
 
 ```sh
 cd ~/ddev/wordpress-test
@@ -9,7 +10,9 @@ ddev wp caravan export --no-pii --output=/var/www/html/.export-test/caravan
 cp .export-test/caravan/caravan-*.zip ~/ddev/caravan-ee/system/user/addons/caravan/tests/fixtures/caravan-fixture.zip
 ```
 
-It contains 59 posts, 23 pages and 3 `service` entries (every ACF field type: repeater, group,
+It contains 59 posts, 23 pages and 3 `service` entries, 35 comments (approved and pending,
+with replies, pingbacks and trackbacks; the seeded spam comment is left out), 7 menus (6 classic,
+1 block navigation), (every ACF field type: repeater, group,
 seamless clone, flexible content, relationship, gallery, link…), 194 terms in 4 taxonomies
 (category, post_tag, post_format, service_area), 3 users and 37 media references.
 
