@@ -1,0 +1,141 @@
+<?php
+
+namespace BisonDigital\Corral\Import;
+
+/**
+ * Phase redirects:{type}: a 301 from every final WordPress URL of an imported entry (its
+ * permalink, and each old slug) to the entry's new EE URL, stored in exp_corral_redirects
+ * and served by Corral's route extension.
+ *
+ * - Not final (drafts, ?p= URLs) → skipped.
+ * - Old path equal to the new path → skipped ("unchanged"): an EE site that mirrors the
+ *   WordPress URLs needs no redirects.
+ * - Old path equal to any imported entry's new path → refused: a redirect must never hide a
+ *   live page.
+ * - Old path already redirected by a row Corral did not create from this source → left
+ *   alone, reported as a conflict.
+ */
+final class RedirectImporter
+{
+    private Context $ctx;
+    private string $type;
+    private ?array $channel;
+    private UrlBuilder $urls;
+    /** @var array<string, true>|null every imported entry's new path */
+    private static ?array $livePaths = null;
+
+    public function __construct(Context $ctx, string $type)
+    {
+        $this->ctx = $ctx;
+        $this->type = $type;
+        $this->channel = $ctx->plan->channel($type);
+        $this->urls = new UrlBuilder($ctx);
+    }
+
+    public function import(array $e): void
+    {
+        $entryId = $this->ctx->map->eeId('entry', (string) $e['id']);
+        if (! $entryId || ! $this->channel || empty($e['permalink'])) {
+            return;
+        }
+        if (empty($e['permalink_is_final'])) {
+            $this->ctx->report->count('redirects', 'skipped (not a final WordPress URL)');
+
+            return;
+        }
+        $new = $this->urls->path($e, $this->channel, $entryId);
+        if ($new === null) {
+            $this->ctx->report->count('redirects', 'skipped (no URL pattern for the channel)');
+
+            return;
+        }
+
+        foreach (self::oldUrls($e) as $oldUrl) {
+            $old = Redirects::normalize($oldUrl);
+            if ($old === $new) {
+                $this->ctx->report->count('redirects', 'unchanged (no redirect needed)');
+                continue;
+            }
+            if (isset($this->livePaths()[$old])) {
+                $this->ctx->report->count('redirects', 'conflicts');
+                $this->ctx->report->note('redirect conflicts', "{$old} is a live page's new URL; not redirected");
+                continue;
+            }
+            $this->store($old, $new, $entryId);
+        }
+    }
+
+    /** @return string[] the permalink and its old-slug variants */
+    public static function oldUrls(array $e): array
+    {
+        $urls = [$e['permalink']];
+        $slug = (string) ($e['slug'] ?? '');
+        foreach ((array) ($e['old_slugs'] ?? []) as $old) {
+            if ($slug !== '' && preg_match('#/' . preg_quote($slug, '#') . '/?$#', $e['permalink'])) {
+                $urls[] = preg_replace('#/' . preg_quote($slug, '#') . '(/?)$#', '/' . $old . '$1', $e['permalink']);
+            }
+        }
+
+        return array_values(array_unique($urls));
+    }
+
+    private function store(string $old, string $new, int $entryId): void
+    {
+        $site = $this->ctx->siteId;
+        $hash = Redirects::hash($site, $old);
+        $table = Redirects::table();
+        $row = ee()->db->where('site_id', $site)->where('old_hash', $hash)->get($table)->row_array();
+        $mine = $this->ctx->map->eeId('redirect', $hash);
+
+        if ($row && (int) $row['id'] !== (int) $mine) {
+            $this->ctx->report->count('redirects', 'conflicts');
+            $this->ctx->report->note('redirect conflicts', "{$old} already redirects to {$row['new_url']} (not created by this import)");
+
+            return;
+        }
+        $status = (int) ($this->ctx->plan->get('redirects')['status'] ?? 301);
+        if ($row) {
+            if ($row['new_url'] !== $new || (int) $row['status'] !== $status) {
+                ee()->db->where('id', $row['id'])->update($table, ['new_url' => $new, 'status' => $status, 'entry_id' => $entryId]);
+                $this->ctx->report->count('redirects', 'updated');
+            } else {
+                $this->ctx->report->count('redirects', 'already in place');
+            }
+
+            return;
+        }
+        ee()->db->insert($table, [
+            'site_id'     => $site,
+            'old_path'    => mb_substr($old, 0, 2000),
+            'old_hash'    => $hash,
+            'new_url'     => mb_substr($new, 0, 2000),
+            'status'      => $status,
+            'source_site' => $this->ctx->bundle->sourceSite(),
+            'entry_id'    => $entryId,
+            'hits'        => 0,
+            'last_hit'    => null,
+            'created_at'  => time(),
+        ]);
+        $this->ctx->map->record('redirect', $hash, 'redirect', (int) ee()->db->insert_id(), true, ['old' => $old]);
+        $this->ctx->report->count('redirects', 'created');
+    }
+
+    /** New paths of every imported entry (built once per run). */
+    private function livePaths(): array
+    {
+        if (self::$livePaths === null) {
+            self::$livePaths = [];
+            foreach ($this->ctx->plan->channels() as $channel) {
+                $cursor = $this->ctx->bundle->cursor('content/' . $channel['post_type'] . '.ndjson');
+                while (($rec = $cursor->next()) !== null) {
+                    $id = $this->ctx->map->eeId('entry', (string) $rec['id']);
+                    if ($id && ($path = $this->urls->path($rec, $channel, $id)) !== null) {
+                        self::$livePaths[$path] = true;
+                    }
+                }
+            }
+        }
+
+        return self::$livePaths;
+    }
+}

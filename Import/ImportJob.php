@@ -118,12 +118,17 @@ final class ImportJob
         $entries = [];
         $refs = [];
         $seo = [];
+        $redirects = [];
         $seoOn = ! empty($plan->get('seo')['enabled']) && MetaCraft::installed();
+        $redirectsOn = ! empty($plan->get('redirects')['enabled']) && Redirects::available();
         foreach ($plan->channels() as $c) {
             $entries[] = 'entries:' . $c['post_type'];
             $refs[] = 'references:' . $c['post_type'];
             if ($seoOn) {
                 $seo[] = 'seo:' . $c['post_type'];
+            }
+            if ($redirectsOn) {
+                $redirects[] = 'redirects:' . $c['post_type'];
             }
         }
         $groups = [
@@ -133,6 +138,7 @@ final class ImportJob
             'media'      => $withMedia ? ['media'] : [],
             'entries'    => array_merge($entries, $refs),
             'seo'        => $seo,
+            'redirects'  => $redirects,
         ];
         if ($only !== null && $only !== '') {
             if (! isset($groups[$only])) {

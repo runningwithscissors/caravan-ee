@@ -54,6 +54,8 @@ if [[ "$plan" == "channels=page,post,service cat_groups=category,post_format,pos
   r PASS "plan: 3 channels, 4 category groups, both ACF groups (clone source unassigned), 14 fixture fields; no DB writes" "$plan; exp_* checksums unchanged"
 else r FAIL "plan" "$plan $(diff /tmp/corral-acc-before-plan /tmp/corral-acc-after-plan | head -3)"; fi
 
+x php $A/tests/acceptance/checks.php plan-redirects $T/plan.json >/dev/null   # redirects on, services moved
+
 # 3. Structure ------------------------------------------------------------------------------
 ee corral:import $B --plan=$T/plan.json --only=structure >/dev/null
 s1=$(checksums)
@@ -96,6 +98,21 @@ if [[ "$(x php $A/tests/acceptance/checks.php table-exists exp_metacraft_entries
 else
   r INFO "SEO checks skipped" "MetaCraft is not installed"
 fi
+
+# 4c. Redirects ------------------------------------------------------------------------------
+U=https://corral-ee.ddev.site
+hdr() { curl -sk -o /dev/null -D - "$1" | tr -d '\r' | grep -iE '^(HTTP|location)' | tr '\n' ' '; }
+rrows=$(q "SELECT GROUP_CONCAT(CONCAT(old_path,'>',new_url) ORDER BY old_path) FROM exp_corral_redirects")
+hit=$(hdr "$U/services/web-design/")
+hits=$(q "SELECT hits FROM exp_corral_redirects WHERE old_path='/services/web-design'")
+slug=$(hdr "$U/6-1/8-2/")
+cp_=$(hdr "$U/admin.php?/cp/login")
+J=$(latest_job)
+ngx=$(x php $A/tests/acceptance/checks.php nginx-test $C/system/user/cache/corral/jobs/$J/redirects.nginx.conf)
+csv_redirects=$(x "grep -c ',redirect\$' $C/system/user/cache/corral/jobs/$J/redirects.csv")
+if [[ "$rrows" == "/6-1/8-2>/6-1/text-category-blocks,/services/hosting>/service/hosting,/services/seo-audits>/service/seo-audits,/services/web-design>/service/web-design" && "$hit" == *"301"*"/service/web-design"* && "$hits" -ge 1 && "$slug" == *"301"*"text-category-blocks"* && "$cp_" == *"200"* && "$ngx" == "syntax ok" && "$csv_redirects" == 4 ]]; then
+  r PASS "redirects: one 301 per changed final URL (services moved + an old slug), none for unchanged or draft URLs; served over HTTP with hit counts; CP untouched; nginx export valid" "rows: $rrows; GET /services/web-design/ → $hit(hits $hits); CP → $cp_; nginx: $ngx; csv redirect rows: $csv_redirects"
+else r FAIL "redirects" "rows=$rrows hit=$hit hits=$hits slug=$slug cp=$cp_ nginx=$ngx csv=$csv_redirects"; fi
 
 # 5. Field spot check ------------------------------------------------------------------------
 spot=$(x php $A/tests/acceptance/spot-check.php)
@@ -175,6 +192,7 @@ ee corral:undo --force >/dev/null
 checksums > /tmp/corral-acc-undone
 d=$(diff /tmp/corral-acc-pristine /tmp/corral-acc-undone | grep '^>' | awk '{print $2}' | tr '\n' ' ')
 left=$(x "ls $C/uploads/wp 2>/dev/null | wc -l" | tr -d ' ')
+left=$((left + $(q "SELECT COUNT(*) FROM exp_corral_redirects")))
 reindex_only=$(q "SELECT COUNT(*) FROM exp_config WHERE \`key\`='search_reindex_needed'")
 pages_now=$(x php $A/tests/acceptance/checks.php site-pages)
 other=$(echo "$d" | tr ' ' '\n' | grep -vxE 'db\.exp_config|db\.exp_sites|' | tr '\n' ' ')
@@ -199,7 +217,7 @@ lint=$(x "find $A -name '*.php' -not -path '*/tests/*' -print0 | xargs -0 -n1 ph
 ee corral:import $B --plan=$T/plan.json --media-from=$MEDIA >/dev/null
 entries=$(q "SELECT COUNT(*) FROM exp_channel_titles")
 ids_before=$(q "SELECT COUNT(*) FROM exp_corral_ids")
-ddev exec -s db "mysqldump db exp_corral_ids exp_corral_jobs > /tmp/corral-acc-tables.sql" 2>/dev/null
+ddev exec -s db "mysqldump db exp_corral_ids exp_corral_jobs exp_corral_redirects > /tmp/corral-acc-tables.sql" 2>/dev/null
 un=$(ee addons:uninstall --addon=corral | tail -1)
 tables=$(q "SHOW TABLES LIKE 'exp_corral%'" | wc -l | tr -d ' '); kept=$(q "SELECT COUNT(*) FROM exp_channel_titles")
 in=$(ee addons:install --addon=corral | tail -1); tables2=$(q "SHOW TABLES LIKE 'exp_corral%'" | wc -l | tr -d ' ')
@@ -208,7 +226,7 @@ ids_after=$(q "SELECT COUNT(*) FROM exp_corral_ids")
 if [[ "$ids_after" != "$ids_before" ]]; then
   r FAIL "restore Corral's tables after the uninstall check" "identity rows before $ids_before, after $ids_after: the imported content is no longer undoable. Rebuild the test site."
 fi
-[[ "$tables" == 0 && "$kept" == "$entries" && "$tables2" == 2 && "$ids_after" == "$ids_before" ]] && r PASS "uninstall drops exp_corral_* and leaves imported content; install recreates them" "$un; corral tables after uninstall: $tables; entries kept: $kept/$entries; after install: $tables2; identity rows restored: $ids_after/$ids_before" || r FAIL "install/uninstall" "tables=$tables kept=$kept/$entries tables2=$tables2"
+[[ "$tables" == 0 && "$kept" == "$entries" && "$tables2" == 3 && "$ids_after" == "$ids_before" ]] && r PASS "uninstall drops exp_corral_* and leaves imported content; install recreates them" "$un; corral tables after uninstall: $tables; entries kept: $kept/$entries; after install: $tables2; identity rows restored: $ids_after/$ids_before" || r FAIL "install/uninstall" "tables=$tables kept=$kept/$entries tables2=$tables2"
 
 # Summary ----------------------------------------------------------------------------------
 pass=0; fail=0

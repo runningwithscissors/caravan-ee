@@ -198,6 +198,7 @@ final class Planner
                 'post_type'         => $type,
                 'name'              => $name,
                 'title'             => $label,
+                'url_pattern'       => self::defaultPattern($pt, $name, (string) ($manifest['site']['permalink_structure'] ?? '')),
                 'entries'           => $this->bundle->count('content', $type),
                 'statuses'          => $s['statuses'],
                 'reuse_existing_id' => $reuse,
@@ -285,10 +286,36 @@ final class Planner
             'field_groups'            => $fieldGroups,
             'unassigned_field_groups' => $unassigned,
             'seo'                     => $seo,
+            'redirects'               => [
+                'enabled' => false,
+                'status'  => 301,
+                'note'    => 'Off by default. Patterns mirror the WordPress URLs, so a site built to match them needs no redirects; turn this on after setting the EE URL patterns.',
+            ],
             'not_mapped'              => $notMapped,
         ];
 
         return $plan;
+    }
+
+    /**
+     * The URL pattern that reproduces WordPress's own URLs for a post type, so the default
+     * is "no redirects needed".
+     */
+    public static function defaultPattern(array $pt, string $channel, string $permalinkStructure): string
+    {
+        $slug = trim((string) ($pt['rewrite_slug'] ?? ''), '/');
+        if ($pt['name'] === 'post' && $permalinkStructure !== '') {
+            $map = ['%year%' => '{year}', '%monthnum%' => '{month}', '%day%' => '{day}', '%postname%' => '{url_title}', '%post_id%' => '{entry_id}', '%category%' => '{category}'];
+            $pattern = strtr($permalinkStructure, $map);
+            if (! preg_match('/%[a-z_]+%/', $pattern) && (str_contains($pattern, '{url_title}') || str_contains($pattern, '{entry_id}'))) {
+                return '/' . trim($pattern, '/');
+            }
+        }
+        if (! empty($pt['hierarchical'])) {
+            return '/' . ($slug !== '' ? $slug . '/' : '') . '{parent_path}{url_title}';
+        }
+
+        return '/' . ($slug !== '' ? $slug : $channel) . '/{url_title}';
     }
 
     // ---------------------------------------------------------------- scanning

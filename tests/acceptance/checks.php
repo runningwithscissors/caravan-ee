@@ -140,6 +140,32 @@ switch ($cmd) {
         echo md5(json_encode($out)), "\n";
         break;
 
+    case 'plan-redirects':
+        // Redirects on, and services moved from WordPress's /services/x to /service/x.
+        $p = json_decode(file_get_contents($a), true);
+        $p['redirects']['enabled'] = true;
+        foreach ($p['channels'] as &$c) {
+            if ($c['name'] === 'service') {
+                $c['url_pattern'] = '/service/{url_title}';
+            }
+        }
+        unset($c);
+        file_put_contents($a, json_encode($p, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        echo "ok\n";
+        break;
+
+    case 'nginx-test':
+        // Is the exported nginx file valid inside a server block?
+        $dir = sys_get_temp_dir() . '/corral-ngx-' . getmypid();
+        @mkdir($dir);
+        copy($a, "$dir/r.conf");
+        file_put_contents("$dir/nginx.conf", "pid $dir/nginx.pid; error_log $dir/error.log; events {} http { access_log off; server { listen 18080; include $dir/r.conf; } }\n");
+        exec('nginx -t -c ' . escapeshellarg("$dir/nginx.conf") . ' 2>&1', $out, $rc);
+        array_map('unlink', glob("$dir/*"));
+        rmdir($dir);
+        echo $rc === 0 ? "syntax ok\n" : 'error: ' . implode(' ', $out) . "\n";
+        break;
+
     case 'same':
         echo (is_file($a) && is_file($b) && md5_file($a) === md5_file($b)) ? "identical\n" : "different\n";
         break;

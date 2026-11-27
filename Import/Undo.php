@@ -11,6 +11,7 @@ final class Undo
 {
     /** Kinds in deletion order, with the EE model and primary key. */
     private const ORDER = [
+        'redirect'    => [null, 'id'],
         'entry'       => ['ChannelEntry', 'entry_id'],
         'media'       => ['File', 'file_id'],
         'media_dir'   => ['Directory', 'file_id'],
@@ -71,6 +72,17 @@ final class Undo
             if ($kind === 'field') {
                 // Fluid fields first: they reference the fields inside their layouts.
                 usort($ids, fn ($a, $b) => (int) $this->isFluid($b) <=> (int) $this->isFluid($a));
+            }
+            if ($model === null) {
+                // Corral's own table, no EE model.
+                foreach (array_chunk($ids, 500) as $chunk) {
+                    ee()->db->where_in('id', $chunk)->delete(Redirects::table());
+                    $deleted[$kind] = ($deleted[$kind] ?? 0) + count($chunk);
+                }
+                if (! empty($deleted[$kind])) {
+                    $log(sprintf('Deleted %d %s', $deleted[$kind], $kind));
+                }
+                continue;
             }
             foreach (array_chunk($ids, 200) as $chunk) {
                 unset(ee()->db->data_cache['table_names']); // Field deletes are DDL (Shepherd, 5a).

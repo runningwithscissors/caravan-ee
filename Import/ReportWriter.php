@@ -115,16 +115,20 @@ final class ReportWriter
     }
 
     /**
-     * One row per entry permalink, plus one per old slug (the permalink with the slug
-     * swapped), mapped to the entry's channel and URL title in EE.
+     * One row per final entry permalink and old slug: old_url, channel, url_title, entry_id,
+     * new_url, status (redirect / unchanged / conflict / skipped-not-final / not-created).
+     * When Corral holds redirects for this source, also writes redirects.nginx.conf and
+     * redirects.htaccess from exp_corral_redirects, so they match what Corral serves.
      *
-     * @return int rows written
+     * @return int rows written to redirects.csv
      */
     private function redirects(string $path): int
     {
         $fh = fopen($path, 'wb');
-        fputcsv($fh, ['old_url', 'channel', 'url_title', 'entry_id']);
+        fputcsv($fh, ['old_url', 'channel', 'url_title', 'entry_id', 'new_url', 'status']);
         $rows = 0;
+        $urls = new UrlBuilder($this->ctx);
+        $table = Redirects::available();
         foreach ($this->ctx->plan->channels() as $channel) {
             $cursor = $this->ctx->bundle->cursor('content/' . $channel['post_type'] . '.ndjson');
             while (($e = $cursor->next()) !== null) {
@@ -133,14 +137,21 @@ final class ReportWriter
                     continue;
                 }
                 $urlTitle = (string) ee()->db->select('url_title')->where('entry_id', $entryId)->get('channel_titles')->row('url_title');
-                $urls = [$e['permalink']];
-                foreach ((array) ($e['old_slugs'] ?? []) as $old) {
-                    if ($e['slug'] !== '' && preg_match('#/' . preg_quote($e['slug'], '#') . '/?$#', $e['permalink'])) {
-                        $urls[] = preg_replace('#/' . preg_quote($e['slug'], '#') . '(/?)$#', '/' . $old . '$1', $e['permalink']);
+                $final = ! empty($e['permalink_is_final']);
+                $new = $final ? $urls->path($e, $channel, $entryId) : null;
+                foreach (RedirectImporter::oldUrls($e) as $url) {
+                    $status = 'skipped-not-final';
+                    if ($final) {
+                        $old = Redirects::normalize($url);
+                        $status = $new === null ? 'not-created' : ($old === $new ? 'unchanged' : 'not-created');
+                        if ($table && $new !== null && $old !== $new) {
+                            $row = ee()->db->select('id')->where('site_id', $this->ctx->siteId)->where('old_hash', Redirects::hash($this->ctx->siteId, $old))->get(Redirects::table())->row('id');
+                            if ($row) {
+                                $status = (int) $row === (int) $this->ctx->map->eeId('redirect', Redirects::hash($this->ctx->siteId, $old)) ? 'redirect' : 'conflict';
+                            }
+                        }
                     }
-                }
-                foreach (array_unique($urls) as $url) {
-                    fputcsv($fh, [$url, $channel['name'], $urlTitle, $entryId]);
+                    fputcsv($fh, [$url, $channel['name'], $urlTitle, $entryId, (string) $new, $status]);
                     $rows++;
                 }
             }
@@ -148,6 +159,64 @@ final class ReportWriter
         }
         fclose($fh);
 
+        if ($table) {
+            $this->serverRules(dirname($path));
+        }
+
         return $rows;
+    }
+
+    /**
+     * nginx and Apache equivalents of the redirects Corral serves for this source, so a site
+     * can move them into its server configuration and uninstall Corral.
+     */
+    private function serverRules(string $dir): void
+    {
+        $rows = ee()->db->select('old_path, new_url, status')
+            ->where('site_id', $this->ctx->siteId)
+            ->where('source_site', $this->ctx->bundle->sourceSite())
+            ->order_by('old_path')
+            ->get(Redirects::table())->result_array();
+        if (! $rows) {
+            @unlink($dir . '/redirects.nginx.conf');
+            @unlink($dir . '/redirects.htaccess');
+
+            return;
+        }
+
+        $byPath = [];
+        foreach ($rows as $r) {
+            [$p, $q] = array_pad(explode('?', $r['old_path'], 2), 2, '');
+            $byPath[$p][$q] = $r;
+        }
+
+        $nginx = "# Redirects from " . $this->ctx->bundle->sourceSite() . " (" . CORRAL_NAME . "). Include inside the server block.\n";
+        $apache = "# Redirects from " . $this->ctx->bundle->sourceSite() . " (" . CORRAL_NAME . "). Place before ExpressionEngine's rules.\n<IfModule mod_rewrite.c>\nRewriteEngine On\n";
+        foreach ($byPath as $p => $variants) {
+            uksort($variants, fn ($a, $b) => ($a === '') <=> ($b === '')); // query variants before the plain path
+            $re = '^' . preg_quote($p === '/' ? '/' : $p, '#') . ($p === '/' ? '' : '/?') . '$';
+            $nginx .= 'location ~ "' . str_replace('"', '\\"', $re) . "\" {\n";
+            foreach ($variants as $q => $r) {
+                if ($q !== '') {
+                    $nginx .= '    if ($args = "' . str_replace('"', '\\"', $q) . '") { return ' . (int) $r['status'] . ' ' . $r['new_url'] . "; }\n";
+                }
+            }
+            if (isset($variants[''])) {
+                $nginx .= '    return ' . (int) $variants['']['status'] . ' ' . $variants['']['new_url'] . ";\n";
+            }
+            $nginx .= "}\n";
+
+            $apacheRe = '^' . preg_quote(ltrim($p, '/'), '#') . ($p === '/' ? '' : '/?') . '$';
+            foreach ($variants as $q => $r) {
+                if ($q !== '') {
+                    $apache .= 'RewriteCond %{QUERY_STRING} ^' . preg_quote($q, '#') . "$\n";
+                }
+                $apache .= 'RewriteRule "' . $apacheRe . '" "' . $r['new_url'] . (str_contains($r['new_url'], '?') ? '' : '?') . '" [R=' . (int) $r['status'] . ",L,NE]\n";
+            }
+        }
+        $apache .= "</IfModule>\n";
+
+        file_put_contents($dir . '/redirects.nginx.conf', $nginx);
+        file_put_contents($dir . '/redirects.htaccess', $apache);
     }
 }

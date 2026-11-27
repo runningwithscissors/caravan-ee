@@ -102,6 +102,9 @@ final class Output
         $u = $data['upload_destination'];
         $cli->write('Files:     ' . ($u['reuse_existing_id'] ? 'existing upload destination #' . $u['reuse_existing_id'] : sprintf('new upload destination "%s" at %s', $u['name'], $u['server_path'])));
 
+        if (isset($data['redirects'])) {
+            $cli->write('Redirects: ' . ($data['redirects']['enabled'] ? 'on (' . $data['redirects']['status'] . ')' : 'off') . ' — patterns: ' . implode(', ', array_map(fn ($c) => $c['name'] . ' ' . ($c['url_pattern'] ?? '—'), $plan->channels())));
+        }
         if (isset($data['seo'])) {
             $cli->write('SEO:       ' . ($data['seo']['enabled'] ? 'on, ' . $data['seo']['mode'] . ' — ' : 'off — ') . $data['seo']['note']);
         }
