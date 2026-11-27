@@ -76,14 +76,17 @@ final class ReportWriter
 
         $md .= "## In the bundle but not imported by this release\n\n";
         $labels = [
-            'seo'                => 'with SEO values (a later release imports them into MetaCraft)',
+            'seo'                => 'with SEO values (not imported: MetaCraft is not installed, or SEO is off in the plan)',
             'sticky'             => 'sticky',
             'comments_open'      => 'with comments open',
             'template'           => 'with a custom template',
-            'password_protected' => 'password-protected',
+            'password_protected' => 'password-protected (imported without the password)',
             'builder_content'    => 'built with a page builder (imported as rendered HTML)',
             'render_errors'      => 'that WordPress could not render',
         ];
+        if (! empty($this->ctx->plan->get('seo', [])['enabled'])) {
+            unset($labels['seo']); // imported into MetaCraft: counted under "seo" above
+        }
         foreach ($data['not_mapped'] as $type => $n) {
             $bits = [];
             foreach ($labels as $key => $label) {

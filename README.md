@@ -112,3 +112,9 @@ install/uninstall (Caravan's tables are saved first and restored, verified).
   **On nginx, deny `/system` in the server config** (ExpressionEngine's own recommendation):
   nginx ignores `.htaccess`, and an extracted bundle exported without `--no-pii` contains user
   emails.
+
+  ```nginx
+  location ^~ /system/ { return 404; }
+  ```
+
+  On DDEV, put it in `.ddev/nginx/block-system.conf` and run `ddev restart`.

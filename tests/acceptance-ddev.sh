@@ -173,8 +173,10 @@ sleep 17
 J=$(latest_job); dir=$C/system/user/cache/caravan/jobs/$J
 md=$(x "grep -c '^## ' $dir/report.md; grep -c 'Links to WordPress pages left in content' $dir/report.md")
 redirects=$(x "tail -n +2 $dir/redirects.csv | wc -l" | tr -d ' ')
+# With MetaCraft, SEO is imported: the report must not list it as "not imported".
+stale=0; [[ "$(x php $A/tests/acceptance/checks.php table-exists exp_metacraft_entries)" == yes ]] && stale=$(x "grep -c 'with SEO values' $dir/report.md" | tr -d ' ')
 expected=$(x php $A/tests/acceptance/checks.php redirects-expected $C/$B)
-[[ "$redirects" == "$expected" && "$md" == *$'\n'1 ]] && r PASS "report.md lists fallbacks, unresolved references and links left in content; redirects.csv has one row per permalink and old slug" "$(echo $md | cut -d' ' -f1) report sections; redirects.csv rows $redirects (expected $expected)" || r FAIL "report" "md=$md redirects=$redirects expected=$expected"
+[[ "$redirects" == "$expected" && "$md" == *$'\n'1 && "$stale" == 0 ]] && r PASS "report.md lists fallbacks, unresolved references and links left in content (and not imported SEO as missing); redirects.csv has one row per permalink and old slug" "$(echo $md | cut -d' ' -f1) report sections; redirects.csv rows $redirects (expected $expected)" || r FAIL "report" "md=$md redirects=$redirects expected=$expected"
 
 # 12. Members: match-or-create ----------------------------------------------------------------
 ee caravan:undo --force >/dev/null
