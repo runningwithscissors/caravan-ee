@@ -2,6 +2,8 @@
 
 namespace BisonDigital\Caravan\Import;
 
+use BisonDigital\Caravan\Plan\PlanConflict;
+
 /**
  * Creates the EE structure the plan describes: statuses, the upload destination, category
  * groups, channels, fields (Grid columns, File Grid, Fluid with its layout field groups),
@@ -27,6 +29,7 @@ final class StructureApplier
 
     public function apply(): void
     {
+        $this->preflight();
         $this->statuses();
         $this->uploadDestination();
         $this->categoryGroups();
@@ -365,6 +368,68 @@ final class StructureApplier
             $this->ctx->map->record('field_group', $key, 'field_group', (int) $group->group_id);
             $this->ctx->report->count('structure', 'field groups created');
         }
+    }
+
+    // ---------------------------------------------------------------- preflight
+
+    /**
+     * Before the first write: every object this run will create needs a name EE accepts.
+     * Plan::validate() checks the plan against itself; this checks it against the site, so a
+     * clash stops the import before anything exists instead of halfway through.
+     */
+    private function preflight(): void
+    {
+        $problems = [];
+        $site = $this->ctx->siteId;
+        foreach ($this->ctx->plan->categoryGroups() as $g) {
+            if (empty($g['reuse_existing_id']) && $this->willCreate('taxonomy', $g['taxonomy'], 'CategoryGroup', 'group_id')
+                && ($id = $this->taken('category_groups', 'group_id', 'group_name', $g['name'], [$site]))) {
+                $problems[] = "category group \"{$g['name']}\" (taxonomy {$g['taxonomy']}) already exists in ExpressionEngine (#{$id})";
+            }
+        }
+        foreach ($this->ctx->plan->channels() as $c) {
+            if (empty($c['reuse_existing_id']) && $this->willCreate('post_type', $c['post_type'], 'Channel', 'channel_id')
+                && ! ee('Model')->get('Channel')->filter('site_id', $site)->filter('channel_name', $c['name'])->count()
+                && ($id = $this->taken('channels', 'channel_id', 'channel_title', $c['title'], [$site]))) {
+                $problems[] = "channel title \"{$c['title']}\" (post type {$c['post_type']}) is used by existing channel #{$id}";
+            }
+        }
+        $groups = [];
+        foreach ($this->ctx->plan->fieldGroups() as $g) {
+            $groups[] = [$g['key'], $g['short_name'], $g['title']];
+        }
+        foreach ($this->ctx->plan->fieldSpecs() as $item) {
+            foreach ($item['spec']['type'] === 'fluid_field' ? $item['spec']['layouts'] : [] as $layout) {
+                $groups[] = [$item['spec']['key'] . '/' . $layout['name'], $layout['group']['short_name'], $layout['group']['title']];
+            }
+        }
+        foreach ($groups as [$key, $short, $title]) {
+            $title = mb_substr((string) $title, 0, 50);
+            if ($this->willCreate('field_group', $key, 'ChannelFieldGroup', 'group_id')
+                && ! ee('Model')->get('ChannelFieldGroup')->filter('short_name', $short)->count()
+                && ($id = $this->taken('field_groups', 'group_id', 'group_name', $title, [0, $site]))) {
+                $problems[] = "field group name \"{$title}\" ({$short}) is used by existing field group #{$id}";
+            }
+        }
+        if ($problems) {
+            $problems[] = 'Nothing was imported. Rename them in the plan, or run caravan:plan again (it picks free names), then import.';
+            throw new PlanConflict($problems);
+        }
+    }
+
+    private function willCreate(string $kind, string $sourceId, string $model, string $pk): bool
+    {
+        $mapped = $this->ctx->map->eeId($kind, $sourceId);
+
+        return ! ($mapped && $this->exists($model, $pk, $mapped));
+    }
+
+    /** ID of an existing row whose name matches (MySQL compares case-insensitively), or 0. */
+    private function taken(string $table, string $pk, string $column, string $name, array $sites): int
+    {
+        $row = ee()->db->select($pk)->where($column, $name)->where_in('site_id', $sites)->limit(1)->get($table)->row_array();
+
+        return $row ? (int) $row[$pk] : 0;
     }
 
     // ---------------------------------------------------------------- helpers

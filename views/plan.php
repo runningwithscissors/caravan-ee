@@ -47,7 +47,7 @@ $site = $manifest['site'] ?? [];
                 <?php foreach ($plan['channels'] as $i => $c) : ?>
                     <tr>
                         <td><input type="hidden" name="channels[<?= $i ?>][present]" value="1"><input type="checkbox" name="channels[<?= $i ?>][import]" value="y" <?= ! empty($c['import']) ? 'checked' : '' ?> <?= $dis ?>></td>
-                        <td><code><?= $e($c['post_type']) ?></code></td>
+                        <td><code><?= $e($c['post_type']) ?></code><?php if (! empty($c['import_note'])): ?><br><em class="meta-info"><?= $e($c['import_note']) ?></em><?php endif; ?></td>
                         <td><input type="text" name="channels[<?= $i ?>][name]" value="<?= $e($c['name']) ?>" <?= $dis ?>></td>
                         <td><input type="text" name="channels[<?= $i ?>][title]" value="<?= $e($c['title']) ?>" <?= $dis ?>></td>
                         <td><?= (int) $c['entries'] ?></td>

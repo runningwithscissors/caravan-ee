@@ -202,6 +202,37 @@ if [[ -z "$other" && "$reindex_only" == 1 && "$pages_now" == "$pages_pristine" ]
   r PASS "undo returns every exp_* table to its pre-import checksum and removes the files" "tables differing: ${d:-none}(exp_config: only EE's search_reindex_needed timestamp; exp_sites: Structure's site_pages URIs and templates unchanged); files left: $left"
 else r FAIL "undo" "differing: $d; files left: $left"; fi
 
+# 13b. A real site's names ---------------------------------------------------------------------
+# Found migrating a Hostinger + Elementor + Meta Box site: three taxonomies labelled
+# "Categories", a custom post type labelled "Posts", and plugin post types that are not content.
+CK=$C/system/user/addons/caravan/tests/acceptance/checks.php
+x php $CK clash $C/$B $T >/dev/null
+CL=$T/clash
+ee caravan:plan $CL --plan=$T/clash-plan.json >/dev/null
+names=$(x php $CK plan-names $T/clash-plan.json)
+want="channels: page=Pages post=Posts service=Service elementor_library=off acme_log=off; category groups: category=Categories post_format=Formats post_tag=Tags service_area=Service Area elementor_library_category=off;"
+[[ "$names" == "$want"* && "$names" == *"Service (WordPress)"* ]] && r PASS "clashing WordPress labels get unique EE names; builder templates and non-public post types (and their taxonomies) start off" "$names" || r FAIL "unique names / default-off types" "$names"
+
+checksums > /tmp/caravan-acc-c0
+x cp $T/clash-plan.json $T/clash-bad.json; x php $CK plan-title $T/clash-bad.json service=Posts >/dev/null
+bad=$(ee caravan:import $CL --plan=$T/clash-bad.json)
+checksums > /tmp/caravan-acc-c1
+q "INSERT INTO exp_channels (site_id, channel_name, channel_title, channel_lang, channel_url, deft_status) VALUES (1, 'clash_probe', 'Service', 'en', '', 'open')"
+checksums > /tmp/caravan-acc-c2
+probe=$(ee caravan:import $CL --plan=$T/clash-plan.json)
+checksums > /tmp/caravan-acc-c3
+q "DELETE FROM exp_channels WHERE channel_name = 'clash_probe'"
+if [[ "$bad" == *'channel title "Posts" is used twice'* && "$probe" == *'channel title "Service"'*'Nothing was imported'* ]] \
+  && diff -q /tmp/caravan-acc-c0 /tmp/caravan-acc-c1 >/dev/null && diff -q /tmp/caravan-acc-c2 /tmp/caravan-acc-c3 >/dev/null; then
+  r PASS "name clashes stop the import before anything is written: in the plan itself, and with an existing EE channel" "$(echo "$bad" | grep -m1 'used twice' | tr -s ' '); $(echo "$probe" | grep -m1 'existing channel' | tr -s ' ')"
+else r FAIL "clash refusal" "plan: $(echo "$bad" | tail -3 | tr '\n' ' ') | site: $(echo "$probe" | tail -3 | tr '\n' ' ') | $(diff /tmp/caravan-acc-c0 /tmp/caravan-acc-c1 | head -2) $(diff /tmp/caravan-acc-c2 /tmp/caravan-acc-c3 | head -2)"; fi
+
+out=$(ee caravan:import $CL --plan=$T/clash-plan.json)
+pw=$(x php $CK status template-password-protected)
+groups=$(q "SELECT GROUP_CONCAT(group_name ORDER BY group_name SEPARATOR ', ') FROM exp_category_groups g JOIN exp_caravan_ids i ON i.ee_id = g.group_id AND i.kind = 'taxonomy' AND i.source_site = 'https://clash-test.example'")
+[[ "$out" == *"Import finished"* && "$pw" == closed && "$groups" == "Categories, Formats, Service Area, Tags" ]] && r PASS "the default plan imports such a site with no edits; a password-protected post arrives closed" "category groups: $groups; password-protected post: $pw" || r FAIL "clash import" "$(echo "$out" | grep -iE 'failed|finished' | head -2) groups=$groups password=$pw"
+ee caravan:undo --source=https://clash-test.example --force >/dev/null
+
 # 14. Memory (informational; needs import-bundles/big-2000.zip, see tests/fixtures/README.md) --
 if [[ -f "$BIG" ]]; then
   ee caravan:import $BIG --only=structure >/dev/null
@@ -229,6 +260,17 @@ if [[ "$ids_after" != "$ids_before" ]]; then
   r FAIL "restore Caravan's tables after the uninstall check" "identity rows before $ids_before, after $ids_after: the imported content is no longer undoable. Rebuild the test site."
 fi
 [[ "$tables" == 0 && "$kept" == "$entries" && "$tables2" == 3 && "$ids_after" == "$ids_before" ]] && r PASS "uninstall drops exp_caravan_* and leaves imported content; install recreates them" "$un; caravan tables after uninstall: $tables; entries kept: $kept/$entries; after install: $tables2; identity rows restored: $ids_after/$ids_before" || r FAIL "install/uninstall" "tables=$tables kept=$kept/$entries tables2=$tables2"
+
+# 16. A second WordPress site alongside the first ------------------------------------------------
+# The fixture is imported again here. The clash bundle (another source site) reuses the same
+# ACF field names, so its fields and Fluid layout groups need names of their own.
+fixture_ids=$(q "SELECT COUNT(*) FROM exp_caravan_ids WHERE source_site='https://wordpress-test.ddev.site'")
+ee caravan:plan $CL --plan=$T/second.json >/dev/null
+second=$(ee caravan:import $CL --plan=$T/second.json)
+layouts=$(q "SELECT GROUP_CONCAT(g.group_name SEPARATOR ' | ') FROM exp_field_groups g JOIN exp_caravan_ids i ON i.ee_id = g.group_id AND i.kind = 'field_group' AND i.source_site = 'https://clash-test.example' WHERE g.group_name LIKE 'Sections:%'")
+ee caravan:undo --source=https://clash-test.example --force >/dev/null
+fixture_after=$(q "SELECT COUNT(*) FROM exp_caravan_ids WHERE source_site='https://wordpress-test.ddev.site'")
+[[ "$second" == *"Import finished"* && "$layouts" == *"sections_2_"* && "$fixture_after" == "$fixture_ids" ]] && r PASS "a second WordPress site imports alongside the first (own field and layout group names); undoing it leaves the first intact" "layout groups: $layouts; fixture identity rows $fixture_ids → $fixture_after" || r FAIL "second site" "$(echo "$second" | grep -iE 'failed|finished' | head -2) layouts=$layouts fixture $fixture_ids → $fixture_after"
 
 # Summary ----------------------------------------------------------------------------------
 pass=0; fail=0

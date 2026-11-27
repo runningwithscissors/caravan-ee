@@ -65,7 +65,7 @@ final class Output
             }
             $rows[] = [
                 $c['post_type'],
-                $c['name'] . ($c['reuse_existing_id'] ? ' (existing #' . $c['reuse_existing_id'] . ')' : ''),
+                $c['name'] . ' "' . $c['title'] . '"' . ($c['reuse_existing_id'] ? ' (existing #' . $c['reuse_existing_id'] . ')' : ''),
                 $c['entries'],
                 implode(', ', $c['category_groups']) ?: '—',
                 count($c['field_groups']) . ' groups, ' . $fields . ' fields',
@@ -73,6 +73,13 @@ final class Output
         }
         $cli->write('Channels');
         $cli->table(['Post type', 'Channel', 'Entries', 'Category groups', 'Fields'], $rows);
+        $off = array_filter($data['channels'] ?? [], fn ($c) => empty($c['import']));
+        if ($off) {
+            $cli->write('Not imported (set "import": true in the plan to include):');
+            foreach ($off as $c) {
+                $cli->write("  - {$c['post_type']}: {$c['entries']} entries" . (! empty($c['import_note']) ? " ({$c['import_note']})" : ''));
+            }
+        }
 
         $rows = [];
         foreach ($plan->fieldGroups() as $g) {
@@ -110,8 +117,15 @@ final class Output
         }
 
         $notes = [];
+        $keys = ['comments_open', 'template', 'password_protected', 'builder_content', 'render_errors'];
+        if (empty($data['seo']['enabled'])) {
+            $keys[] = 'seo';
+        }
         foreach ($data['not_mapped'] as $type => $n) {
-            foreach (['sticky', 'comments_open', 'template', 'password_protected', 'seo', 'builder_content', 'render_errors'] as $k) {
+            if ($plan->channel($type) === null) {
+                continue;
+            }
+            foreach ($keys as $k) {
                 if (! empty($n[$k])) {
                     $notes[] = "{$type}: {$n[$k]} {$k}";
                 }
@@ -121,7 +135,7 @@ final class Output
             }
         }
         if ($notes) {
-            $cli->write('Not mapped (listed in the plan under not_mapped; SEO comes in a later release):');
+            $cli->write('Not mapped (listed in the plan under not_mapped):');
             foreach ($notes as $note) {
                 $cli->write('  - ' . $note);
             }

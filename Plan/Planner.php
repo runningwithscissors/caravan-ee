@@ -23,6 +23,19 @@ final class Planner
         'private' => 'private',
     ];
 
+    /**
+     * Page-builder template libraries. WordPress marks some public, but they are layouts and
+     * builder settings, not site content, so their channels start switched off.
+     */
+    public const BUILDER_TEMPLATE_TYPES = [
+        'elementor_library', 'e-floating-buttons', // Elementor
+        'fl-builder-template', 'fl-theme-layout',   // Beaver Builder / Themer
+        'et_pb_layout',                             // Divi
+        'ct_template',                              // Oxygen
+        'bricks_template',                          // Bricks
+        'brizy_template',                           // Brizy
+    ];
+
     private BundleReader $bundle;
     private string $existing;
     private int $siteId;
@@ -61,16 +74,51 @@ final class Planner
         }
 
         // ------------------------------------------------------------ category groups
+        $imports = [];
+        foreach ($types as $type => $pt) {
+            $imports[$type] = self::defaultImport($pt);
+        }
+
+        // ------------------------------------------------------------ category groups
+        // EE needs unique group names, WordPress labels need not be ("Categories" is the
+        // label of category and of most custom hierarchical taxonomies): a label already
+        // taken falls back to the taxonomy's name ("Project Category"). An existing EE group
+        // with the chosen name is reused (once); a group an earlier import created keeps its name.
         $taxonomies = [];
-        $existingCatGroups = $this->column("SELECT group_id, group_name FROM {pre}category_groups WHERE site_id = {$this->siteId}", 'group_name', 'group_id');
+        $catGroups = $this->column("SELECT group_id, group_name FROM {pre}category_groups WHERE site_id = {$this->siteId}", 'group_id', 'group_name');
+        $ownedCats = array_flip(array_map('intval', array_column($this->identityRows('taxonomy'), 'ee_id')));
+        $usedCat = [];
+        $claimed = [];
         $termCounts = $this->termCounts();
         foreach ((array) ($schema['taxonomies'] ?? []) as $tax) {
             $usedBy = array_values(array_intersect((array) $tax['object_types'], array_keys($types)));
             if (! $usedBy) {
                 continue;
             }
-            $name = (string) $tax['label'];
-            $reuse = $this->ownedId('taxonomy', $tax['name']) === null && isset($existingCatGroups[$name]) ? (int) $existingCatGroups[$name] : null;
+            $reuse = null;
+            $owned = $this->ownedId('taxonomy', $tax['name']);
+            if ($owned !== null && isset($catGroups[$owned])) {
+                $name = (string) $catGroups[$owned];
+            } else {
+                $name = null;
+                foreach (self::candidates((string) $tax['label'], (string) $tax['name'], 50) as $candidate) {
+                    if (isset($usedCat[mb_strtolower($candidate)])) {
+                        continue;
+                    }
+                    $existingId = self::find($catGroups, $candidate);
+                    if ($existingId !== null) {
+                        if (isset($claimed[$existingId]) || isset($ownedCats[$existingId])) {
+                            continue; // already reused for another taxonomy, or Caravan's own
+                        }
+                        $reuse = $existingId;
+                        $claimed[$existingId] = true;
+                    }
+                    $name = $candidate;
+                    break;
+                }
+                $name ??= self::numbered((string) $tax['label'], $usedCat, $catGroups, 50);
+            }
+            $usedCat[mb_strtolower($name)] = true;
             if ($reuse !== null && $this->existing === 'fail') {
                 $conflicts[] = "category group \"{$name}\" already exists";
             }
@@ -80,7 +128,8 @@ final class Planner
                 'hierarchical'      => (bool) $tax['hierarchical'],
                 'terms'             => $termCounts[$tax['name']] ?? 0,
                 'reuse_existing_id' => $reuse,
-                'import'            => true,
+                // Off when every post type using it starts off (its channels would not exist).
+                'import'            => (bool) array_filter($usedBy, fn ($t) => $imports[$t]['import']),
             ];
         }
 
@@ -155,16 +204,34 @@ final class Planner
         // ------------------------------------------------------------ channels
         $channels = [];
         $existingChannels = $this->column("SELECT channel_id, channel_name FROM {pre}channels WHERE site_id = {$this->siteId}", 'channel_name', 'channel_id');
+        $channelTitles = $this->column("SELECT channel_id, channel_title FROM {pre}channels WHERE site_id = {$this->siteId}", 'channel_id', 'channel_title');
+        $usedTitles = [];
         foreach ($types as $type => $pt) {
             $name = FieldTypeMap::shortName($type);
-            $reuse = $this->ownedId('post_type', $type) === null && isset($existingChannels[$name]) ? (int) $existingChannels[$name] : null;
+            $owned = $this->ownedId('post_type', $type);
+            $reuse = $owned === null && isset($existingChannels[$name]) ? (int) $existingChannels[$name] : null;
             if ($reuse !== null && $this->existing === 'fail') {
                 $conflicts[] = "channel \"{$name}\" already exists";
             }
+            // Channel titles are unique in EE too (a custom post type labelled "Posts" is real).
+            $keep = $owned !== null && isset($channelTitles[$owned]) ? $owned : $reuse;
+            if ($keep !== null && isset($channelTitles[$keep])) {
+                $title = (string) $channelTitles[$keep];
+            } else {
+                $title = null;
+                foreach (self::candidates((string) $pt['label'], $type, 100) as $candidate) {
+                    if (! isset($usedTitles[mb_strtolower($candidate)]) && self::find($channelTitles, $candidate) === null) {
+                        $title = $candidate;
+                        break;
+                    }
+                }
+                $title ??= self::numbered((string) $pt['label'], $usedTitles, $channelTitles, 100);
+            }
+            $usedTitles[mb_strtolower($title)] = true;
             $s = $stats[$type];
             $coreKey = 'core:' . $type;
             $core = [];
-            $label = (string) $pt['label'];
+            $label = $title;
             if ($s['body']) {
                 $core[] = $this->coreSpec($coreKey, $name . '_body', $label . ' body', 'rte', ['core' => 'content', 'content_source' => 'rendered']);
                 $core[] = $this->coreSpec($coreKey, $name . '_wp_raw', $label . ' WordPress source', 'textarea', ['core' => 'content_raw'], ['hidden' => true]);
@@ -202,7 +269,8 @@ final class Planner
                 'entries'           => $this->bundle->count('content', $type),
                 'statuses'          => $s['statuses'],
                 'reuse_existing_id' => $reuse,
-                'import'            => true,
+                'import'            => $imports[$type]['import'],
+            ] + ($imports[$type]['why'] ? ['import_note' => $imports[$type]['why']] : []) + [
                 'category_groups'   => array_values(array_map(fn ($t) => $t['taxonomy'], array_filter($taxonomies, fn ($t) => in_array($type, $this->taxTypes($schema, $t['taxonomy']), true)))),
                 'field_groups'      => $groupKeys,
                 'field_group_reasons' => $acfGroupsByType[$type],
@@ -233,7 +301,6 @@ final class Planner
         $notMapped = [];
         foreach ($stats as $type => $s) {
             $notMapped[$type] = [
-                'sticky'             => $s['sticky'],
                 'comments_open'      => $s['comments_open'],
                 'template'           => $s['template'],
                 'password_protected' => $s['password'],
@@ -255,6 +322,8 @@ final class Planner
                 : ($metacraft ? 'Per-entry SEO values go into MetaCraft (fill-empty: existing MetaCraft values are kept).'
                     : 'MetaCraft is not installed, so SEO values are not imported.'),
         ];
+
+        $fieldGroups = $this->uniqueFieldGroupTitles($fieldGroups);
 
         $plan = [
             'caravan_plan' => 1,
@@ -290,6 +359,10 @@ final class Planner
                 'enabled' => false,
                 'status'  => 301,
                 'note'    => 'Off by default. Patterns mirror the WordPress URLs, so a site built to match them needs no redirects; turn this on after setting the EE URL patterns.',
+            ],
+            'password_protected'      => [
+                'status' => 'closed',
+                'note'   => 'Entries password-protected in WordPress. EE has no per-entry password: "closed" keeps them off the site, "open" publishes them. Private and draft entries keep their own status.',
             ],
             'not_mapped'              => $notMapped,
         ];
@@ -388,6 +461,105 @@ final class Planner
     }
 
     // ---------------------------------------------------------------- names
+
+    /**
+     * Whether a post type's channel starts switched on, and why not when it doesn't.
+     *
+     * @return array{import: bool, why: ?string}
+     */
+    public static function defaultImport(array $pt): array
+    {
+        if (in_array($pt['name'], self::BUILDER_TEMPLATE_TYPES, true)) {
+            return ['import' => false, 'why' => 'page-builder templates, not site content'];
+        }
+        if (empty($pt['public'])) {
+            return ['import' => false, 'why' => 'not public in WordPress (plugin data)'];
+        }
+
+        return ['import' => true, 'why' => null];
+    }
+
+    /** Names to try, in order: the WordPress label, then its slug made readable. */
+    private static function candidates(string $label, string $slug, int $max): array
+    {
+        $readable = ucwords(trim(preg_replace('/[_-]+/', ' ', $slug)));
+        $out = [];
+        foreach ([$label, $readable] as $c) {
+            $c = mb_substr(trim($c), 0, $max);
+            if ($c !== '' && ! in_array(mb_strtolower($c), array_map('mb_strtolower', $out), true)) {
+                $out[] = $c;
+            }
+        }
+
+        return $out ?: ['Untitled'];
+    }
+
+    /** "Label 2", "Label 3"… the first not used in this plan and not an existing name. */
+    private static function numbered(string $label, array $used, array $existing, int $max): string
+    {
+        for ($i = 2; ; $i++) {
+            $c = mb_substr(trim($label) ?: 'Untitled', 0, $max - strlen(" {$i}")) . " {$i}";
+            if (! isset($used[mb_strtolower($c)]) && self::find($existing, $c) === null) {
+                return $c;
+            }
+        }
+    }
+
+    /** ID of the existing object with this name (EE compares names case-insensitively). */
+    private static function find(array $idToName, string $name): ?int
+    {
+        foreach ($idToName as $id => $existing) {
+            if (mb_strtolower((string) $existing) === mb_strtolower($name)) {
+                return (int) $id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * EE field group names are unique per site. A group an earlier import created (or the
+     * existing group the import will adopt by short name) keeps its name; others get a free one.
+     */
+    private function uniqueFieldGroupTitles(array $fieldGroups): array
+    {
+        $names = $this->column("SELECT group_id, group_name FROM {pre}field_groups WHERE site_id IN (0, {$this->siteId})", 'group_id', 'group_name');
+        $byShort = $this->column("SELECT group_id, short_name FROM {pre}field_groups WHERE site_id IN (0, {$this->siteId})", 'short_name', 'group_id');
+        $used = [];
+        $pick = function (string $key, string $short, string $title) use ($names, $byShort, &$used): string {
+            $owned = $this->ownedId('field_group', $key) ?? (isset($byShort[$short]) ? (int) $byShort[$short] : null);
+            if ($owned !== null && isset($names[$owned])) {
+                $title = (string) $names[$owned];
+            } else {
+                $free = null;
+                foreach ([mb_substr($title, 0, 50), mb_substr($title . ' – ' . $short, 0, 50)] as $candidate) {
+                    if (! isset($used[mb_strtolower($candidate)]) && self::find($names, $candidate) === null) {
+                        $free = $candidate;
+                        break;
+                    }
+                }
+                $title = $free ?? self::numbered($title, $used, $names, 50);
+            }
+            $used[mb_strtolower($title)] = true;
+
+            return $title;
+        };
+        foreach ($fieldGroups as &$g) {
+            $g['title'] = $pick($g['key'], (string) $g['short_name'], (string) $g['title']);
+            // Fluid fields create one EE field group per layout: those names must be free too.
+            foreach ($g['fields'] as &$spec) {
+                foreach ($spec['layouts'] ?? [] as $i => $layout) {
+                    if (isset($layout['group']['title'])) {
+                        $spec['layouts'][$i]['group']['title'] = $pick($spec['key'] . '/' . $layout['name'], (string) $layout['group']['short_name'], (string) $layout['group']['title']);
+                    }
+                }
+            }
+            unset($spec);
+        }
+        unset($g);
+
+        return $fieldGroups;
+    }
 
     private function loadExisting(): void
     {

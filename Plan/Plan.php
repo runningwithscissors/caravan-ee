@@ -86,9 +86,34 @@ final class Plan
     }
 
     /** @return array[] */
+    /**
+     * Category groups to create or reuse: switched on, and used by at least one imported
+     * channel (a group whose channels are all off would be an orphan).
+     */
     public function categoryGroups(): array
     {
-        return array_values(array_filter($this->data['category_groups'] ?? [], fn ($g) => ! empty($g['import'])));
+        $used = [];
+        foreach ($this->channels() as $c) {
+            foreach ((array) ($c['category_groups'] ?? []) as $taxonomy) {
+                $used[$taxonomy] = true;
+            }
+        }
+
+        return array_values(array_filter($this->data['category_groups'] ?? [], fn ($g) => ! empty($g['import']) && isset($used[$g['taxonomy']])));
+    }
+
+    /**
+     * The EE status for an entry's WordPress status. A password-protected entry that would be
+     * open becomes password_protected.status ("closed" unless the plan says otherwise).
+     */
+    public function statusFor(array $entry): string
+    {
+        $status = $this->data['statuses'][$entry['status'] ?? ''] ?? 'closed';
+        if (! empty($entry['password_protected']) && $status === 'open') {
+            $status = (string) ($this->data['password_protected']['status'] ?? 'closed');
+        }
+
+        return $status;
     }
 
     /** @return array[] field groups used by at least one imported channel */
@@ -152,6 +177,19 @@ final class Plan
      * Whether a field spec becomes an EE field: it has a type (skipped types have none) and
      * was not switched off in the plan ("import": false).
      */
+    /** Names of every EE field group the plan creates: field groups and Fluid layout groups. */
+    private function fieldGroupNames(): array
+    {
+        $out = array_map(fn ($g) => mb_substr((string) $g['title'], 0, 50), $this->fieldGroups());
+        foreach ($this->fieldSpecs() as $item) {
+            foreach ($item['spec']['type'] === 'fluid_field' ? $item['spec']['layouts'] : [] as $layout) {
+                $out[] = mb_substr((string) ($layout['group']['title'] ?? ''), 0, 50);
+            }
+        }
+
+        return $out;
+    }
+
     public static function imports(array $spec): bool
     {
         return ! empty($spec['type']) && ($spec['import'] ?? true) !== false;
@@ -191,6 +229,30 @@ final class Plan
                     $problems[] = "channel {$c['name']} uses unknown field group {$key}";
                 }
             }
+        }
+        // EE requires these names to be unique (compared case-insensitively). Catch clashes
+        // here, all at once, rather than one failed save at a time halfway through an import.
+        $unique = [
+            'channel title'       => array_map(fn ($c) => (string) $c['title'], array_filter($this->channels(), fn ($c) => empty($c['reuse_existing_id']))),
+            'channel short name'  => array_map(fn ($c) => (string) $c['name'], $this->channels()),
+            'category group name' => array_map(fn ($g) => (string) $g['name'], array_filter($this->categoryGroups(), fn ($g) => empty($g['reuse_existing_id']))),
+            'field group name'    => $this->fieldGroupNames(),
+        ];
+        foreach ($unique as $what => $list) {
+            $seen = [];
+            foreach ($list as $name) {
+                $k = mb_strtolower(trim($name));
+                if ($k === '') {
+                    $problems[] = "a {$what} is empty";
+                } elseif (isset($seen[$k])) {
+                    $problems[] = "{$what} \"{$name}\" is used twice: rename one in the plan";
+                }
+                $seen[$k] = true;
+            }
+        }
+        $pp = (string) ($this->data['password_protected']['status'] ?? 'closed');
+        if (! in_array($pp, array_merge(['open', 'closed'], array_values((array) ($this->data['statuses'] ?? []))), true)) {
+            $problems[] = "password_protected.status \"{$pp}\" must be open, closed or a status the plan maps to";
         }
         if ($problems) {
             throw new PlanConflict($problems);

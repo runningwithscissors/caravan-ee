@@ -5,6 +5,10 @@
  *
  *   php checks.php checksums
  *   php checks.php variants <bundle.zip> <dir>        tamper / v2 / v11 copies
+ *   php checks.php clash <bundle.zip> <dir>           a copy whose WordPress names clash in EE
+ *   php checks.php status <url_title>
+ *   php checks.php plan-names <plan.json>
+ *   php checks.php plan-title <plan.json> <post_type>=<title>
  *   php checks.php plan-summary <plan.json>
  *   php checks.php sha <bundle.zip> <uploads dir>
  *   php checks.php content <dump.json>
@@ -66,6 +70,72 @@ switch ($cmd) {
             $m['files'][$f] = 'sha256:' . hash_file('sha256', "$b/v11/$f");
         }
         file_put_contents("$b/v11/manifest.json", json_encode($m));
+        echo "ok\n";
+        break;
+
+    case 'clash':
+        // What a real site did (Hostinger + Elementor + Meta Box): labels repeat, a custom post
+        // type is labelled "Posts", and plugins register post types that are not content.
+        // Its own source site, so it shares nothing with the fixture's identity map.
+        $d = "$b/clash";
+        @mkdir($d, 0777, true);
+        $z = new ZipArchive();
+        $z->open($a);
+        $z->extractTo($d);
+        $z->close();
+        $m = json_decode(file_get_contents("$d/manifest.json"), true);
+        $m['site']['url'] = $m['site']['home'] = 'https://clash-test.example';
+        $schema = json_decode(file_get_contents("$d/schema.json"), true);
+        foreach ($schema['post_types'] as &$pt) {
+            if ($pt['name'] === 'service') {
+                $pt['label'] = 'Posts';
+            }
+        }
+        unset($pt);
+        foreach ($schema['taxonomies'] as &$tax) {
+            if ($tax['name'] === 'service_area') {
+                $tax['label'] = 'Categories';
+            }
+        }
+        unset($tax);
+        $schema['post_types'][] = ['name' => 'elementor_library', 'label' => 'My Templates', 'singular_label' => 'Template', 'hierarchical' => false, 'public' => true, 'has_archive' => false, 'rewrite_slug' => null, 'count_by_status' => []];
+        $schema['post_types'][] = ['name' => 'acme_log', 'label' => 'Logs', 'singular_label' => 'Log', 'hierarchical' => false, 'public' => false, 'has_archive' => false, 'rewrite_slug' => null, 'count_by_status' => []];
+        $schema['taxonomies'][] = ['name' => 'elementor_library_category', 'label' => 'Categories', 'hierarchical' => true, 'public' => false, 'rewrite_slug' => null, 'object_types' => ['elementor_library'], 'count' => 0];
+        file_put_contents("$d/schema.json", json_encode($schema, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        foreach (['elementor_library', 'acme_log'] as $type) {
+            file_put_contents("$d/content/{$type}.ndjson", '');
+            $m['files']["content/{$type}.ndjson"] = 'sha256:' . hash_file('sha256', "$d/content/{$type}.ndjson");
+            $m['counts']['content'][$type] = 0;
+        }
+        $m['files']['schema.json'] = 'sha256:' . hash_file('sha256', "$d/schema.json");
+        file_put_contents("$d/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        echo "ok\n";
+        break;
+
+    case 'status':
+        $r = $db()->query("SELECT status FROM exp_channel_titles WHERE url_title = '" . addslashes($a) . "'")->fetch_row();
+        echo $r[0] ?? 'missing', "\n";
+        break;
+
+    case 'plan-names':
+        // channels: type=Title (or off); category groups: taxonomy=Name (or off); field groups: titles
+        $p = json_decode(file_get_contents($a), true);
+        echo 'channels: ', implode(' ', array_map(fn ($c) => $c['post_type'] . '=' . ($c['import'] ? $c['title'] : 'off'), $p['channels'])), '; ';
+        echo 'category groups: ', implode(' ', array_map(fn ($g) => $g['taxonomy'] . '=' . ($g['import'] ? $g['name'] : 'off'), $p['category_groups'])), '; ';
+        echo 'field groups: ', implode(' | ', array_map(fn ($g) => $g['title'], $p['field_groups'])), "\n";
+        break;
+
+    case 'plan-title':
+        // plan-title <plan.json> <post_type>=<title>
+        [$type, $title] = explode('=', $b, 2);
+        $p = json_decode(file_get_contents($a), true);
+        foreach ($p['channels'] as &$c) {
+            if ($c['post_type'] === $type) {
+                $c['title'] = $title;
+            }
+        }
+        unset($c);
+        file_put_contents($a, json_encode($p, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         echo "ok\n";
         break;
 

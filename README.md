@@ -63,13 +63,23 @@ entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 | Taxonomy | Category group (hierarchy kept) |
 | ACF / SCF field group | Field group with the same title |
 | ACF field types | see `Plan/FieldTypeMap.php`: groups and links flatten into fields, repeaters become Grid, flexible content becomes Fluid with one field group per layout, galleries become File Grid; anything EE cannot nest is kept as JSON and reported |
+| Post types that are not content | Not public in WordPress (plugin data), or a page-builder template library (Elementor, Beaver Builder, Divi, Oxygen, Bricks, Brizy): channel switched off, with the reason in `import_note`; their taxonomies are skipped with them |
 | Status | publish/future → `open`; draft, pending, private → statuses of the same name (created if missing) |
+| Password-protected entries | `closed` (EE has no per-entry password); set `password_protected.status` to `open` to publish them |
 | Users | `match-or-assign` (default): match members by email, else assign to a fallback member. `match-or-create`: create members with an unusable random password and no email |
 | Media | Copied from `--media-from` into a new upload destination, keeping year/month subfolders; sha256 verified |
 
-Every default can be changed in the plan file before importing. SEO values, comments, menus,
-page-builder conversion and redirects are not imported by this release (see `not_mapped` in the
-plan and the report).
+**Names.** EE requires channel titles, category group names and field group names to be unique;
+WordPress labels need not be ("Categories" is the label of most hierarchical taxonomies, and a
+custom post type can be labelled "Posts"). A label that is taken falls back to the slug made
+readable ("Project Category"), then a number. An existing EE category group or channel with the
+chosen name is reused (each only once); objects an earlier import created keep their names, so
+planning again is stable. The plan is checked for clashes, and the site too, before anything is
+written.
+
+Every default can be changed in the plan file before importing. Comments, menus and
+page-builder conversion are not imported by this release (see `not_mapped` in the plan and the
+report).
 
 ## How it works
 

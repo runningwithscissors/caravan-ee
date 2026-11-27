@@ -91,7 +91,7 @@ final class EntryImporter
         $entry->title = $title;
         $entry->url_title = $this->urlTitle((string) $e['slug'], $title, (int) $e['id'], $selfId);
 
-        $statusName = $this->ctx->plan->get('statuses')[$e['status']] ?? 'closed';
+        $statusName = $this->ctx->plan->statusFor($e);
         $entry->status = $statusName;
         $entry->status_id = $this->statusId($statusName);
 
@@ -186,7 +186,8 @@ final class EntryImporter
             $this->ctx->report->note('entries', "page-builder content imported as rendered HTML ({$format})");
         }
         if (! empty($e['password_protected'])) {
-            $this->ctx->report->note('entries', 'password-protected in WordPress (imported without protection)');
+            $status = $this->ctx->plan->statusFor($e);
+            $this->ctx->report->note('entries', "password-protected in WordPress: imported with status {$status} (EE has no per-entry password; see password_protected in the plan)");
         }
         if (! empty($e['content']['render_error'])) {
             $this->ctx->report->note('entries', 'WordPress could not render the content: raw content used');
