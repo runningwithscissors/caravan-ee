@@ -103,7 +103,9 @@ final class EntryImporter
         $entry->author_id = $author;
 
         $date = $e['date_gmt'] ?? $e['modified_gmt'] ?? null;
-        $entry->entry_date = $date ? (int) strtotime($date) : ee()->localize->now;
+        // WordPress drafts can have no date: such an entry gets the import time once, and keeps
+        // it on re-import (re-importing must change nothing).
+        $entry->entry_date = $date ? (int) strtotime($date) : ((int) $entry->entry_date ?: ee()->localize->now);
         $entry->edit_date = ! empty($e['modified_gmt']) ? (int) strtotime($e['modified_gmt']) : ee()->localize->now;
         $entry->sticky = ! empty($e['sticky']);
         $entry->allow_comments = ($e['comment_status'] ?? '') === 'open';
