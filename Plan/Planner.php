@@ -366,8 +366,9 @@ final class Planner
             ],
             'content'                 => [
                 'builder_html'    => 'clean',
+                'links'           => 'rewrite',
                 'builder_entries' => array_sum(array_column($stats, 'builder')),
-                'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep".',
+                'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep".',
             ],
             'password_protected'      => [
                 'status' => 'closed',

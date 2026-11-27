@@ -10,6 +10,7 @@
  *   php checks.php plan-names <plan.json>
  *   php checks.php builder-clean <in.html> [builder]   cleaned HTML on stdout
  *   php checks.php inventory <a.html> <b.html>         "same" when text, images, links, embeds match
+ *   php checks.php old-links <host>                    distinct hrefs to <host> left in RTE fields
  *   php checks.php plan-title <plan.json> <post_type>=<title>
  *   php checks.php plan-summary <plan.json>
  *   php checks.php sha <bundle.zip> <uploads dir>
@@ -183,6 +184,23 @@ switch ($cmd) {
             }
         }
         echo $diff ? 'different: ' . implode(', ', $diff) . "\n" : 'same: ' . strlen($ia['text']) . ' chars of text, ' . count($ia['images']) . ' images, ' . count($ia['links']) . ' links, ' . count($ia['embeds']) . ' embeds, ' . count($ia['forms']) . " forms\n";
+        break;
+
+    case 'old-links':
+        $m = $db();
+        $out = [];
+        foreach ($m->query("SELECT field_id, legacy_field_data FROM exp_channel_fields WHERE field_type = 'rte'")->fetch_all(MYSQLI_ASSOC) as $f) {
+            $id = (int) $f['field_id'];
+            $table = $f['legacy_field_data'] === 'y' ? 'exp_channel_data' : "exp_channel_data_field_{$id}";
+            foreach ($m->query("SELECT field_id_{$id} v FROM {$table} WHERE field_id_{$id} LIKE '%" . $m->real_escape_string($a) . "%'")->fetch_all(MYSQLI_ASSOC) as $r) {
+                preg_match_all('#href=["\'](https?://' . preg_quote($a, '#') . '[^"\']*)#i', (string) $r['v'], $mm);
+                foreach ($mm[1] as $u) {
+                    $out[html_entity_decode($u)] = true;
+                }
+            }
+        }
+        ksort($out);
+        echo implode("\n", array_keys($out)), $out ? "\n" : '';
         break;
 
     case 'plan-summary':

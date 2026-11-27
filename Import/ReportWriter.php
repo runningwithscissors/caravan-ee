@@ -69,6 +69,7 @@ final class ReportWriter
             'term meta not imported'                        => ['Term meta not imported (per taxonomy)', null],
             'unmapped meta keys'                            => ['Other post meta not mapped (entries per key)', 'Map a key to a field in the plan (meta_other) to import it.'],
             'WordPress links left in content'               => ['Links to WordPress pages left in content', 'These still point at the old site. Redirect them with redirects.csv, or rewrite them once the EE URLs are final.'],
+            'Links to the old site left unchanged'          => ['Links to the old site left unchanged', 'Links to imported entries were rewritten to their new URLs (see "links to the old site rewritten" above). These were not, for the reason given; redirects.csv covers the old entry URLs.'],
         ];
         foreach ($sections as $topic => [$title, $intro]) {
             if (empty($notes[$topic])) {

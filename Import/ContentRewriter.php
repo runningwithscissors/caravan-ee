@@ -63,7 +63,8 @@ final class ContentRewriter
                     $this->ctx->report->count('content', 'media URLs rewritten');
                 } elseif ($this->isUpload($url)) {
                     $this->ctx->report->note('media URLs left unchanged (file not imported)', $this->relative($url));
-                } elseif ($attr === 'href' && $this->isPermalink($url)) {
+                } elseif ($attr === 'href' && $this->isPermalink($url) && $this->ctx->plan->contentSetting('links') === 'keep') {
+                    // With content.links = rewrite, LinkRewriter (pass 2) reports the ones it leaves.
                     $this->ctx->report->note('WordPress links left in content', $this->absolute($url));
                 }
             }

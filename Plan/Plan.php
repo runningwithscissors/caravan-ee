@@ -262,6 +262,9 @@ final class Plan
         if (! in_array($content['builder_html'] ?? 'clean', ['clean', 'keep'], true)) {
             $problems[] = 'content.builder_html must be clean or keep';
         }
+        if (! in_array($content['links'] ?? 'rewrite', ['rewrite', 'keep'], true)) {
+            $problems[] = 'content.links must be rewrite or keep';
+        }
         $pp = (string) ($this->data['password_protected']['status'] ?? 'closed');
         if (! in_array($pp, array_merge(['open', 'closed'], array_values((array) ($this->data['statuses'] ?? []))), true)) {
             $problems[] = "password_protected.status \"{$pp}\" must be open, closed or a status the plan maps to";
