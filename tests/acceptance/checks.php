@@ -8,6 +8,8 @@
  *   php checks.php clash <bundle.zip> <dir>           a copy whose WordPress names clash in EE
  *   php checks.php status <url_title>
  *   php checks.php plan-names <plan.json>
+ *   php checks.php builder-clean <in.html> [builder]   cleaned HTML on stdout
+ *   php checks.php inventory <a.html> <b.html>         "same" when text, images, links, embeds match
  *   php checks.php plan-title <plan.json> <post_type>=<title>
  *   php checks.php plan-summary <plan.json>
  *   php checks.php sha <bundle.zip> <uploads dir>
@@ -137,6 +139,50 @@ switch ($cmd) {
         unset($c);
         file_put_contents($a, json_encode($p, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         echo "ok\n";
+        break;
+
+    case 'builder-clean':
+        require_once __DIR__ . '/../../Import/BuilderHtml.php';
+        $r = \BisonDigital\Caravan\Import\BuilderHtml::clean(file_get_contents($a), $b ?: 'elementor');
+        echo $r['html'];
+        fwrite(STDERR, json_encode($r['stats']) . "\n");
+        break;
+
+    case 'inventory':
+        // Everything a reader sees or follows: text (whitespace collapsed), images, links, embeds,
+        // forms. Script/style/template text and decorative (aria-hidden) icons do not count.
+        $inv = function (string $file): array {
+            $d = new DOMDocument();
+            libxml_use_internal_errors(true);
+            $d->loadHTML('<?xml encoding="UTF-8"><div>' . file_get_contents($file) . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+            $x = new DOMXPath($d);
+            $text = [];
+            foreach ($x->query('//text()[not(ancestor::script or ancestor::style or ancestor::noscript or ancestor::template or ancestor::*[@aria-hidden="true"])]') as $t) {
+                $v = trim(preg_replace('/\s+/u', ' ', $t->nodeValue));
+                if ($v !== '') {
+                    $text[] = $v;
+                }
+            }
+            $list = fn ($q, $attrs) => array_map(fn ($n) => implode(' ', array_map(fn ($at) => $at . '=' . $n->getAttribute($at), $attrs)), iterator_to_array($x->query($q)));
+
+            return [
+                'text'   => preg_replace('/\s+/u', ' ', implode(' ', $text)),
+                'images' => $list('//img', ['src', 'alt']),
+                'links'  => $list('//a[@href]', ['href', 'target', 'rel']),
+                'embeds' => $list('//iframe|//video|//audio', ['src']),
+                'forms'  => $list('//form', ['action', 'method']),
+                'fields' => $list('//input|//textarea|//select|//button', ['name', 'type']),
+            ];
+        };
+        $ia = $inv($a);
+        $ib = $inv($b);
+        $diff = [];
+        foreach ($ia as $k => $v) {
+            if ($v !== $ib[$k]) {
+                $diff[] = $k;
+            }
+        }
+        echo $diff ? 'different: ' . implode(', ', $diff) . "\n" : 'same: ' . strlen($ia['text']) . ' chars of text, ' . count($ia['images']) . ' images, ' . count($ia['links']) . ' links, ' . count($ia['embeds']) . ' embeds, ' . count($ia['forms']) . " forms\n";
         break;
 
     case 'plan-summary':

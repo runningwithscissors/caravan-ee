@@ -45,6 +45,16 @@ v2=$(ee caravan:plan $T/v2 | grep -- '- ')
 [[ "$tamper" == *"content/post.ndjson does not match its checksum"* ]] && r PASS "one changed byte fails verification, naming the file" "$tamper" || r FAIL "tamper" "$tamper"
 [[ "$v2" == *"2.0 is not supported"* ]] && r PASS "format_version 2.0 is refused" "$v2" || r FAIL "version 2.0" "$v2"
 
+# 1b. Page-builder HTML cleaner (pure; real Elementor pages from a Hostinger site) ----------------
+FX=$A/tests/fixtures/builder
+bh=""; bh_ok=1
+for f in home about contact; do
+  out=$(x "php $A/tests/acceptance/checks.php builder-clean $FX/elementor-$f.html 2>/dev/null > $T/clean-$f.html; cmp -s $T/clean-$f.html $FX/elementor-$f.clean.html && echo exact || echo DIFFERENT; php $A/tests/acceptance/checks.php inventory $FX/elementor-$f.html $T/clean-$f.html; php $A/tests/acceptance/checks.php builder-clean $T/clean-$f.html 2>/dev/null | cmp -s - $T/clean-$f.html && echo stable || echo UNSTABLE; grep -cE 'data-|elementor-|e-con|<svg' $T/clean-$f.html")
+  bh="$bh$f: $(echo $out | cut -c1-90); "
+  [[ "$out" == exact*"same:"*stable*$'\n'0 ]] || bh_ok=0
+done
+[[ $bh_ok == 1 ]] && r PASS "page-builder cleaner: expected output, same text/images/links/forms, stable, no builder attributes left" "$bh" || r FAIL "page-builder cleaner" "$bh"
+
 # 2. Plan -----------------------------------------------------------------------------------
 checksums > /tmp/caravan-acc-before-plan
 ee caravan:plan $B --plan=$T/plan.json >/dev/null
