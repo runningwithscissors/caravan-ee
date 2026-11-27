@@ -29,6 +29,20 @@ final class SeoImporter
         'rankmath' => ['facebook_title' => 'og_title', 'facebook_description' => 'og_description', 'twitter_title' => 'twitter_title', 'twitter_description' => 'twitter_description'],
     ];
 
+    /**
+     * SEO values other plugins keep in their own post meta (exported under meta_other), used
+     * when the SEO plugin stored no value for the entry. Title and description only: their
+     * robots settings describe the source site's indexing (Hostinger's AI marked 25 of 26 posts
+     * noindex on the trial site), which a migration must not copy.
+     */
+    public const FALLBACKS = [
+        'hostinger' => [
+            'title'       => ['hostinger_ai_assistant_seo_title', 'hostinger_ai_post_meta_title'],
+            'description' => ['hostinger_ai_assistant_seo_description', 'hostinger_ai_post_meta_description'],
+            'robots'      => ['hostinger_ai_assistant_seo_robots'],
+        ],
+    ];
+
     private Context $ctx;
     private string $type;
     private ?int $channelId = null;
@@ -43,14 +57,15 @@ final class SeoImporter
     public function import(array $e): void
     {
         $seo = $e['seo'] ?? null;
-        if (! is_array($seo)) {
-            return;
-        }
         $entryId = $this->ctx->map->eeId('entry', (string) $e['id']);
         if (! $entryId) {
             return;
         }
-        $values = self::values($seo, (string) ($e['permalink'] ?? ''), fn ($mediaId) => $this->media($mediaId), $this->ctx->report);
+        $values = is_array($seo) ? self::values($seo, (string) ($e['permalink'] ?? ''), fn ($mediaId) => $this->media($mediaId), $this->ctx->report) : [];
+        if ($values) {
+            $this->ctx->report->count('seo', 'entries with values from ' . ($seo['source'] ?? 'the SEO plugin'));
+        }
+        $values = self::fallbacks($values, is_array($seo) ? $seo : [], (array) ($e['meta_other'] ?? []), (array) ($this->ctx->plan->get('seo')['fallbacks'] ?? []), $this->ctx->report);
         if (! $values) {
             return;
         }
@@ -136,6 +151,60 @@ final class SeoImporter
         }
 
         return $out;
+    }
+
+    /**
+     * Fill title and description from a fallback source when the SEO plugin stored none for
+     * this entry. A value the SEO plugin resolved from its site-wide template (seo.title null,
+     * seo.resolved_title set) gives way to a value written for the entry itself.
+     */
+    public static function fallbacks(array $values, array $seo, array $meta, array $sources, ?Report $report = null): array
+    {
+        $first = static function (array $keys) use ($meta): ?string {
+            foreach ($keys as $key) {
+                $v = $meta[$key][0] ?? null;
+                if (is_string($v) && trim($v) !== '') {
+                    return trim($v);
+                }
+            }
+
+            return null;
+        };
+        foreach ($sources as $source) {
+            $map = self::FALLBACKS[$source] ?? null;
+            if (! $map) {
+                continue;
+            }
+            $used = false;
+            $title = $first($map['title']);
+            if ($title !== null && (! isset($values['title']) || ! self::stored($seo, 'title'))) {
+                $values['title'] = $title;
+                $values['title_exact'] = 1;
+                $used = true;
+            }
+            $description = $first($map['description']);
+            if ($description !== null && (! isset($values['description']) || ! self::stored($seo, 'description'))) {
+                $values['description'] = $description;
+                $used = true;
+            }
+            if ($used) {
+                $report?->count('seo', "entries with values from {$source}");
+            }
+            foreach ($map['robots'] as $key) {
+                $robots = $meta[$key][0] ?? null;
+                if (is_array($robots) && ($robots['noindex'] ?? null) === true) {
+                    $report?->note('seo settings not imported', "{$source} noindex (the source site's indexing setting; set robots in MetaCraft if wanted)");
+                }
+            }
+        }
+
+        return $values;
+    }
+
+    /** Whether the SEO plugin stored a value for the entry itself (not a template default). */
+    private static function stored(array $seo, string $key): bool
+    {
+        return is_string($seo[$key] ?? null) && trim($seo[$key]) !== '';
     }
 
     private function media(int $mediaId): ?int

@@ -316,14 +316,24 @@ final class Planner
         }
 
         $seoEntries = array_sum(array_column($stats, 'seo'));
+        $fallbackEntries = [];
+        foreach ($stats as $st) {
+            foreach ($st['seo_fallback'] as $source => $n) {
+                $fallbackEntries[$source] = ($fallbackEntries[$source] ?? 0) + $n;
+            }
+        }
+        $any = $seoEntries > 0 || $fallbackEntries;
         $metacraft = MetaCraft::installed();
         $seo = [
-            'enabled' => $seoEntries > 0 && $metacraft,
-            'target'  => $metacraft ? 'metacraft' : null,
-            'mode'    => 'fill-empty',
-            'entries' => $seoEntries,
-            'note'    => $seoEntries === 0 ? 'The bundle has no SEO values.'
+            'enabled'   => $any && $metacraft,
+            'target'    => $metacraft ? 'metacraft' : null,
+            'mode'      => 'fill-empty',
+            'entries'   => $seoEntries,
+            'fallbacks' => array_keys($fallbackEntries),
+            'fallback_entries' => $fallbackEntries,
+            'note'      => ! $any ? 'The bundle has no SEO values.'
                 : ($metacraft ? 'Per-entry SEO values go into MetaCraft (fill-empty: existing MetaCraft values are kept).'
+                    . ($fallbackEntries ? ' fallbacks: where the SEO plugin stored no title or description for an entry, the one ' . implode('/', array_keys($fallbackEntries)) . ' kept is used (never its robots/noindex setting). Set fallbacks to [] to skip.' : '')
                     : 'MetaCraft is not installed, so SEO values are not imported.'),
         ];
 
@@ -415,7 +425,7 @@ final class Planner
             $s = [
                 'statuses' => [], 'body' => 0, 'excerpt' => 0, 'featured' => 0, 'parent' => 0,
                 'sticky' => 0, 'comments_open' => 0, 'template' => 0, 'password' => 0, 'seo' => 0,
-                'builder' => 0, 'render_errors' => 0, 'meta_other' => [], 'field_names' => [],
+                'builder' => 0, 'render_errors' => 0, 'meta_other' => [], 'field_names' => [], 'seo_fallback' => [],
             ];
             $cursor = $this->bundle->cursor("content/{$type}.ndjson");
             while (($e = $cursor->next()) !== null) {
@@ -430,6 +440,11 @@ final class Planner
                 $s['template'] += ! in_array($e['template'] ?? null, [null, '', 'default'], true) ? 1 : 0;
                 $s['password'] += ! empty($e['password_protected']) ? 1 : 0;
                 $s['seo'] += ! empty($e['seo']) ? 1 : 0;
+                foreach (\BisonDigital\Caravan\Import\SeoImporter::FALLBACKS as $source => $keys) {
+                    if (array_intersect(array_merge($keys['title'], $keys['description']), array_keys((array) ($e['meta_other'] ?? [])))) {
+                        $s['seo_fallback'][$source] = ($s['seo_fallback'][$source] ?? 0) + 1;
+                    }
+                }
                 $s['builder'] += str_starts_with((string) ($e['content']['format'] ?? ''), 'builder:') ? 1 : 0;
                 $s['render_errors'] += ! empty($e['content']['render_error']) ? 1 : 0;
                 foreach (array_keys((array) ($e['meta_other'] ?? [])) as $key) {

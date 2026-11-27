@@ -265,6 +265,11 @@ final class Plan
         if (! in_array($content['links'] ?? 'rewrite', ['rewrite', 'keep'], true)) {
             $problems[] = 'content.links must be rewrite or keep';
         }
+        foreach ((array) ($this->data['seo']['fallbacks'] ?? []) as $source) {
+            if (! isset(\BisonDigital\Caravan\Import\SeoImporter::FALLBACKS[$source])) {
+                $problems[] = "seo.fallbacks: unknown source \"{$source}\" (known: " . implode(', ', array_keys(\BisonDigital\Caravan\Import\SeoImporter::FALLBACKS)) . ')';
+            }
+        }
         $pp = (string) ($this->data['password_protected']['status'] ?? 'closed');
         if (! in_array($pp, array_merge(['open', 'closed'], array_values((array) ($this->data['statuses'] ?? []))), true)) {
             $problems[] = "password_protected.status \"{$pp}\" must be open, closed or a status the plan maps to";
