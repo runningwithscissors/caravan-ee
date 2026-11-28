@@ -26,6 +26,20 @@ final class Report
         $this->data['notes'][$topic][$key] = ($this->data['notes'][$topic][$key] ?? 0) + $n;
     }
 
+    /** Lines describing what a dry run would do (Structure, templates…), keyed by a label. */
+    public function preview(string $label, array $lines): void
+    {
+        if ($lines) {
+            $this->data['preview'][$label] = array_values($lines);
+        }
+    }
+
+    /** @return array<string, string[]> */
+    public function previews(): array
+    {
+        return $this->data['preview'] ?? [];
+    }
+
     public function counts(string $phase): array
     {
         return $this->data['counts'][$phase] ?? [];

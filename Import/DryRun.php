@@ -57,6 +57,9 @@ final class DryRun
         $r->count('members', 'would map', count($this->ids['user'] ?? []));
         $r->count('categories', 'would import', count($this->ids['term'] ?? []));
 
+        $this->comments();
+        $this->previews();
+
         foreach ($this->plan->channels() as $c) {
             $specs = [];
             foreach ($c['field_groups'] as $key) {
@@ -89,6 +92,62 @@ final class DryRun
         }
 
         return $r;
+    }
+
+    /** Comments by the EE status they would get, and those skipped with the reason. */
+    private function comments(): void
+    {
+        $plan = (array) ($this->plan->get('comments') ?? []);
+        if (empty($plan['import']) || ! $this->bundle->hasFile('comments.ndjson') || ! CommentImporter::available()) {
+            return;
+        }
+        $names = ['o' => 'open', 'p' => 'pending', 'c' => 'closed', 's' => 'spam'];
+        $types = (array) ($plan['types'] ?? ['comment', 'pingback', 'trackback']);
+        $cursor = $this->bundle->cursor('comments.ndjson');
+        while (($c = $cursor->next()) !== null) {
+            $status = $plan['statuses'][$c['status'] ?? ''] ?? null;
+            if ($status === null) {
+                $this->report->count('comments', "skipped ({$c['status']})");
+            } elseif (! in_array($c['type'] ?? 'comment', $types, true)) {
+                $this->report->count('comments', "skipped ({$c['type']})");
+            } elseif (! isset($this->ids['entry'][(string) $c['post']])) {
+                $this->report->count('comments', 'skipped (entry not imported)');
+            } else {
+                $this->report->count('comments', $names[$status] ?? $status);
+            }
+        }
+        $cursor->close();
+    }
+
+    /** Structure tree, starter templates and menu snippets, as the import would make them. */
+    private function previews(): void
+    {
+        $ctx = new Context($this->bundle, $this->plan, $this->report, (int) (ee()->config->item('site_id') ?: 1), $this->mediaFrom, true, fn () => null);
+        $this->report->preview('Structure', (new StructureTree($ctx))->preview());
+
+        if (StarterTemplates::enabled($this->plan)) {
+            $layout = StarterTemplates::layout($this->plan, $this->bundle);
+            $groupId = (int) $ctx->map->eeId('template_group', 'starter');
+            $names = array_map(function ($n) use ($layout) {
+                foreach ($layout['routed'] as $prefix => $c) {
+                    if ($n === $prefix) {
+                        return "{$n} (/{$prefix})";
+                    }
+                    if ($n === $prefix . '_entry') {
+                        return "{$n} (/{$prefix}/{url_title})";
+                    }
+                }
+
+                return $n;
+            }, $layout['templates']);
+            $lines = [sprintf('Template group %s (%s): %s', $layout['group'], $groupId ? 'Caravan\'s, updated where nobody has edited it' : 'new' . (! empty($this->plan->get('templates')['make_default']) ? ', the site\'s default group' : ''), implode(', ', $names))];
+            if ($layout['none']) {
+                $lines[] = 'No starter template for: ' . implode(', ', $layout['none']) . ' (their URL pattern needs one of your own)';
+            }
+            $this->report->preview('Templates', $lines);
+        }
+        $snippets = array_map(fn ($s) => '{' . $s['name'] . '} for ' . $s['menu'], MenuSnippets::planned($this->plan, $this->bundle));
+        $this->report->preview('Menu snippets', $snippets);
     }
 
     private function media(array $m): void

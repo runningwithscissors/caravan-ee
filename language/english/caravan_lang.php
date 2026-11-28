@@ -115,6 +115,7 @@ $lang = [
     'caravan_templates_create' => 'Create starter templates in a new template group %s',
     'caravan_menus_snippets'   => 'Create a snippet for each other WordPress menu (footer, utility…), with the new URLs',
     'caravan_warning'          => 'Before you import',
+    'caravan_col_check'        => 'Check',
     'caravan_structure_hide'      => 'Hide pages that are not in the main menu from navigation',
     'caravan_content'          => 'Content',
     'caravan_content_desc'     => 'How imported body text is prepared. The source as exported is always kept in hidden fields.',

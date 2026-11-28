@@ -33,9 +33,7 @@
             }
             var total = d.phases.length || 1;
             bar.style.width = Math.round(100 * (d.status === 'finished' ? total : d.phase_index) / total) + '%';
-            var lines = [];
-            Object.keys(d.counts || {}).forEach(function (p) { lines.push(p + ': ' + JSON.stringify(d.counts[p])); });
-            counts.textContent = lines.join('\n');
+            counts.textContent = (d.summary || []).join('\n');
         };
 
         var step = function () {

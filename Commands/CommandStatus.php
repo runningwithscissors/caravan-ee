@@ -31,8 +31,8 @@ class CommandStatus extends Cli
                 $this->error($s['error']);
                 $this->write('Resume with: php system/ee/eecli.php caravan:resume ' . $id);
             }
-            foreach (($s['report']['counts'] ?? []) as $phase => $counts) {
-                $this->write(sprintf('  %-12s %s', $phase, json_encode($counts)));
+            foreach (\BisonDigital\Caravan\Import\Summary::lines($s['report']['counts'] ?? []) as $line) {
+                $this->write('  ' . $line);
             }
             exit(0);
         }

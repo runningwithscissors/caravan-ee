@@ -49,8 +49,8 @@ final class Runner
         }
 
         $cli->info('Import finished.');
-        foreach ($ctx->report->toArray()['counts'] as $phase => $counts) {
-            $cli->write(sprintf('  %-12s %s', $phase, json_encode($counts)));
+        foreach (\BisonDigital\Caravan\Import\Summary::lines($ctx->report->toArray()['counts']) as $line) {
+            $cli->write('  ' . $line);
         }
         $cli->write('Report:    ' . $job->dir() . '/report.md (and report.json)');
         $cli->write('Redirects: ' . $job->dir() . '/redirects.csv');

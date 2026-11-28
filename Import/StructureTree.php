@@ -21,6 +21,10 @@ final class StructureTree
     private Context $ctx;
     private array $plan;
     private ?\Structure $structure = null;
+    /** @var callable(array): bool Which bundle pages take part: imported ones, or all (preview). */
+    private $present;
+    /** @var array<int, array> bundle pages seen by order(): title, slug, parent, type */
+    private array $pages = [];
     /** @var array<string, string>|null EE entry ID → Structure URI, for UrlBuilder */
     private static ?array $uris = null;
 
@@ -28,6 +32,7 @@ final class StructureTree
     {
         $this->ctx = $ctx;
         $this->plan = (array) ($ctx->plan->get('structure') ?? []);
+        $this->present = fn (array $e) => (bool) $this->ctx->map->eeId('entry', (string) $e['id']);
     }
 
     public static function available(): bool
@@ -76,10 +81,103 @@ final class StructureTree
 
         foreach ($this->order(array_keys($pageChannels)) as [$wpId, $wpParent, $hidden, $type]) {
             $this->place($wpId, $wpParent, $hidden, $pageChannels[$type], $listingFor[$wpId] ?? 0);
+            if ($hidden === 'y') {
+                $this->ctx->report->count('structure', 'pages not in the main menu (hidden from navigation)');
+            }
         }
 
         ee()->cache->delete('/site_pages/', \Cache::GLOBAL_SCOPE);
         self::$uris = null;
+    }
+
+    /**
+     * What build() would do, without writing (dry run): the home page, the top-level pages in
+     * order, hidden pages, listings, URIs that clash with existing Structure pages, the template.
+     *
+     * @return string[]
+     */
+    public function preview(): array
+    {
+        if (! $this->enabled()) {
+            return [];
+        }
+        $types = array_values(array_filter((array) ($this->plan['page_channels'] ?? []), fn ($t) => $this->ctx->plan->channel($t) !== null));
+        if (! $types) {
+            return [];
+        }
+        $this->present = fn (array $e) => true;
+        $order = $this->order($types);
+
+        $site = (int) $this->ctx->siteId;
+        $row = ee()->db->select('site_pages')->where('site_id', $site)->get('sites')->row('site_pages');
+        $existing = (array) ((($row ? @unserialize(base64_decode($row)) : []) ?: [])[$site]['uris'] ?? []);
+        $owned = [];
+        foreach (array_keys($this->pages) as $wpId) {
+            if ($ee = $this->ctx->map->eeId('entry', (string) $wpId)) {
+                $owned[$wpId] = (int) $ee;
+            }
+        }
+        $taken = array_flip(array_map('strval', array_diff_key($existing, array_flip($owned))));
+        $reading = (array) ($this->ctx->bundle->manifest()['site']['reading'] ?? []);
+        $front = ($reading['show_on_front'] ?? '') === 'page' ? (int) ($reading['page_on_front'] ?? 0) : 0;
+        $uris = [];
+        $clashes = [];
+        $top = [];
+        $hidden = 0;
+        $home = null;
+        foreach ($order as [$wpId, $parent, $hide, $type]) {
+            $p = $this->pages[$wpId];
+            if ($hide === 'y') {
+                $hidden++;
+            }
+            if (isset($owned[$wpId], $existing[$owned[$wpId]])) {
+                $uri = (string) $existing[$owned[$wpId]]; // already placed: re-import keeps it
+            } elseif ($wpId === $front && ! isset($taken['/'])) {
+                $uri = '/';
+            } else {
+                $want = rtrim($parent && isset($uris[$parent]) ? $uris[$parent] : '/', '/') . '/' . $p['slug'] . '/';
+                $uri = $want;
+                for ($i = 1; isset($taken[$uri]); $i++) {
+                    $uri = rtrim($want, '/') . '-' . $i . '/';
+                }
+                if ($uri !== $want) {
+                    $clashes[] = rtrim($want, '/') . ' → ' . rtrim($uri, '/');
+                }
+            }
+            $uris[$wpId] = $uri;
+            $taken[$uri] = true;
+            if ($uri === '/') {
+                $home = $p['title'];
+            } elseif (! $parent && $hide === 'n') {
+                $top[] = $p['title'];
+            }
+        }
+
+        $lines = [];
+        $lines[] = 'Home page: ' . ($home !== null ? "{$home} (/)" : 'none (the site keeps its own, or WordPress showed latest posts)');
+        $lines[] = 'Top level, in menu order: ' . ($top ? implode(', ', $top) : 'none');
+        if ($hidden) {
+            $lines[] = sprintf('%d pages not in the main menu: hidden from navigation, still at their URLs', $hidden);
+        }
+        foreach ((array) ($this->plan['listings'] ?? []) as $type => $wpPage) {
+            if (isset($uris[(int) $wpPage])) {
+                $lines[] = sprintf('%s listed under %s (%s…)', $this->ctx->plan->channel((string) $type)['title'] ?? $type, $this->pages[(int) $wpPage]['title'], $uris[(int) $wpPage]);
+            }
+        }
+        if ($clashes) {
+            $lines[] = 'Addresses already used by other Structure pages (Structure adds a number): ' . implode(', ', array_slice($clashes, 0, 8)) . (count($clashes) > 8 ? sprintf(' and %d more', count($clashes) - 8) : '');
+        }
+        $tpl = $this->plan['template_id'] ?? 0;
+        if ($tpl === 'starter') {
+            $lines[] = 'Template: the starter template ' . ((array) $this->ctx->plan->get('templates', []))['group'] . '/page';
+        } elseif ((int) $tpl > 0) {
+            $t = ee()->db->select('g.group_name, t.template_name')->from('templates t')->join('template_groups g', 'g.group_id = t.group_id')->where('t.template_id', (int) $tpl)->get()->row_array();
+            $lines[] = 'Template: ' . ($t ? $t['group_name'] . '/' . $t['template_name'] : "#{$tpl} (not found)");
+        } else {
+            $lines[] = 'Template: none, so pages show "page not found" until one is set in Structure';
+        }
+
+        return $lines;
     }
 
     /** A plan template setting as an ID: "starter" is the starter template Caravan created. */
@@ -130,13 +228,14 @@ final class StructureTree
         foreach ($types as $type) {
             $cursor = $this->ctx->bundle->cursor("content/{$type}.ndjson");
             while (($e = $cursor->next()) !== null) {
-                if ($this->ctx->map->eeId('entry', (string) $e['id'])) {
-                    $pages[(int) $e['id']] = ['parent' => (int) ($e['parent'] ?? 0), 'order' => (int) ($e['menu_order'] ?? 0), 'title' => (string) ($e['title'] ?? ''), 'type' => $type];
+                if (($this->present)($e)) {
+                    $pages[(int) $e['id']] = ['parent' => (int) ($e['parent'] ?? 0), 'order' => (int) ($e['menu_order'] ?? 0), 'title' => (string) ($e['title'] ?? ''), 'slug' => (string) ($e['slug'] ?? ''), 'type' => $type];
                 }
             }
             $cursor->close();
         }
 
+        $this->pages = $pages;
         $out = [];
         $placed = [];
         $add = function (int $id, int $parent, string $hidden) use (&$out, &$placed, $pages) {
@@ -196,9 +295,6 @@ final class StructureTree
                     $add($id, isset($placed[$p['parent']]) ? $p['parent'] : 0, $hide);
                     unset($rest[$id]);
                     $progress = true;
-                    if ($hide === 'y') {
-                        $this->ctx->report->count('structure', 'pages not in the main menu (hidden from navigation)');
-                    }
                 }
             }
             if (! $progress) {

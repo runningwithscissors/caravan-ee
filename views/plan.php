@@ -31,11 +31,14 @@ $site = $manifest['site'] ?? [];
             <table class="table">
                 <thead><tr><th><?= lang('caravan_col_phase') ?></th><th><?= lang('caravan_col_result') ?></th></tr></thead>
                 <tbody>
-                <?php foreach ($dry->toArray()['counts'] as $phase => $counts) : foreach ($counts as $what => $n) : ?>
-                    <tr><td><?= $e($phase) ?></td><td><?= $e($what) ?>: <?= (int) $n ?></td></tr>
-                <?php endforeach; endforeach; ?>
-                <?php foreach ($dry->notes() as $topic => $items) : ?>
-                    <tr><td><?= $e($topic) ?></td><td><?= $e(implode(', ', array_slice(array_keys($items), 0, 6))) ?><?= count($items) > 6 ? ' …' : '' ?></td></tr>
+                <?php foreach ($dry->toArray()['counts'] as $phase => $counts) : if (! $counts) { continue; } ?>
+                    <tr><td><?= $e(\BisonDigital\Caravan\Import\Summary::label((string) $phase)) ?></td><td><?= $e(ucfirst(\BisonDigital\Caravan\Import\Summary::sentence($counts))) ?>.</td></tr>
+                <?php endforeach; ?>
+                <?php foreach ($dry->previews() as $label => $lines) : ?>
+                    <tr><td><?= $e($label) ?></td><td><?= implode('<br>', array_map($e, $lines)) ?></td></tr>
+                <?php endforeach; ?>
+                <?php foreach (\BisonDigital\Caravan\Import\Summary::notes($dry->notes(), 6) as $line) : ?>
+                    <tr><td><?= lang('caravan_col_check') ?></td><td><?= $e($line) ?></td></tr>
                 <?php endforeach; ?>
                 </tbody>
             </table>

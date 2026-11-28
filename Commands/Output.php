@@ -49,7 +49,7 @@ final class Output
 
         $unresolved = array_filter((array) ($m['counts']['unresolved_references'] ?? []));
         if ($unresolved) {
-            $cli->write('  Unresolved references in the bundle (left empty on import): ' . json_encode($unresolved));
+            $cli->write('  Unresolved references in the bundle (left empty on import): ' . implode(', ', array_map(fn ($k, $n) => "{$k} ({$n})", array_keys($unresolved), $unresolved)) . '.');
         }
     }
 

@@ -60,11 +60,20 @@ class CommandImport extends Cli
         if ($this->option('--dry-run', false)) {
             $report = (new \BisonDigital\Caravan\Import\DryRun($bundle, $plan, $mediaFrom === null ? null : (string) $mediaFrom))->run();
             $this->info('Dry run: nothing was written.');
-            foreach ($report->toArray()['counts'] as $phase => $counts) {
-                $this->write(sprintf('  %-12s %s', $phase, json_encode($counts)));
+            foreach (\BisonDigital\Caravan\Import\Summary::lines($report->toArray()['counts']) as $line) {
+                $this->write('  ' . $line);
             }
-            foreach ($report->notes() as $topic => $items) {
-                $this->write(sprintf('  %s: %d (%s)', $topic, array_sum($items), implode(', ', array_slice(array_keys($items), 0, 4)) . (count($items) > 4 ? ', …' : '')));
+            foreach ($report->previews() as $label => $lines) {
+                $this->write('  ' . $label . ':');
+                foreach ($lines as $line) {
+                    $this->write('    ' . $line);
+                }
+            }
+            foreach (\BisonDigital\Caravan\Plan\Warnings::for($plan) as $w) {
+                $this->error('Warning: ' . $w);
+            }
+            foreach (\BisonDigital\Caravan\Import\Summary::notes($report->notes()) as $line) {
+                $this->write('  ' . $line);
             }
             exit(0);
         }

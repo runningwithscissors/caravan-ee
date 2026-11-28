@@ -55,6 +55,7 @@ class Slice extends Page
             'done'        => (int) ($s['done'] ?? 0),
             'error'       => $error !== null ? mb_substr(strip_tags($error), 0, 500) : ($s['error'] ?? null),
             'counts'      => $s['report']['counts'] ?? [],
+            'summary'     => \BisonDigital\Caravan\Import\Summary::lines($s['report']['counts'] ?? []),
         ]);
     }
 }
