@@ -2,6 +2,7 @@
 
 namespace BisonDigital\Caravan\ControlPanel;
 
+use BisonDigital\Caravan\Bundle\BundleReader;
 use BisonDigital\Caravan\Plan\Plan;
 use BisonDigital\Caravan\Plan\PlanConflict;
 
@@ -18,7 +19,7 @@ final class PlanForm
      * @param array $post ee()->input->post() data
      * @throws PlanConflict
      */
-    public static function apply(Plan $plan, array $post): Plan
+    public static function apply(Plan $plan, array $post, ?BundleReader $bundle = null): Plan
     {
         $data = $plan->data();
 
@@ -99,7 +100,7 @@ final class PlanForm
                 $data['structure']['main_menu'] = null;
             } elseif (preg_match('/^(classic|block):(\d+)$/', $menu, $m)
                 && ! (($data['structure']['main_menu']['source'] ?? '') === $m[1] && (int) ($data['structure']['main_menu']['id'] ?? 0) === (int) $m[2])) {
-                $data['structure']['main_menu'] = ['id' => (int) $m[2], 'source' => $m[1], 'name' => '', 'why' => 'chosen in the control panel'];
+                $data['structure']['main_menu'] = ['id' => (int) $m[2], 'source' => $m[1], 'name' => self::menuName($bundle, $m[1], (int) $m[2]), 'why' => 'chosen in the control panel'];
             }
             $listing = (int) ($post['structure_listing_post'] ?? 0);
             $listings = (array) ($data['structure']['listings'] ?? []);
@@ -193,5 +194,24 @@ final class PlanForm
     private static function shortName($value): string
     {
         return strtolower(trim(preg_replace('/[^A-Za-z0-9_]+/', '_', (string) $value), '_'));
+    }
+
+    /** The bundle's name for a menu, so the plan and the report can show it. */
+    private static function menuName(?BundleReader $bundle, string $source, int $id): string
+    {
+        if (! $bundle || ! $bundle->hasFile('menus.ndjson')) {
+            return '';
+        }
+        $cursor = $bundle->cursor('menus.ndjson');
+        $name = '';
+        while (($m = $cursor->next()) !== null) {
+            if ($m['source'] === $source && (int) $m['id'] === $id) {
+                $name = (string) $m['name'];
+                break;
+            }
+        }
+        $cursor->close();
+
+        return $name;
     }
 }

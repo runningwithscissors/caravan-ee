@@ -51,7 +51,7 @@ class Plan extends Page
                             $post[$key] = $value;
                         }
                     }
-                    $new = PlanForm::apply($plan, $post);
+                    $new = PlanForm::apply($plan, $post, $bundle);
                 }
                 $job->replacePlan($new);
                 $plan = $new;

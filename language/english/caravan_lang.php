@@ -102,6 +102,7 @@ $lang = [
     'caravan_structure_enable' => 'Put pages into Structure (page tree, navigation, URLs)',
     'caravan_structure_main_menu' => 'Main menu: its pages, order and nesting shape the tree',
     'caravan_structure_main_why'  => 'Caravan picked “%s” as the main menu (%s).',
+    'caravan_structure_main_chosen' => 'Main menu: “%s”, as you chose.',
     'caravan_structure_no_menu'   => 'None: use the WordPress page hierarchy',
     'caravan_structure_listing'   => 'List posts under this page',
     'caravan_structure_no_listing'=> 'No listing: posts keep their URL pattern',

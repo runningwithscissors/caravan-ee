@@ -3,23 +3,7 @@ $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $dis = $planned ? '' : 'disabled';
 $site = $manifest['site'] ?? [];
 ?>
-<style>
-    .caravan-plan-form fieldset { margin: 0 0 32px; }
-    .caravan-plan-form .field-instruct { margin-bottom: 12px; }
-    .caravan-plan-form .field-instruct label { font-size: 1.1em; }
-    .caravan-plan-form .field-instruct { width: auto; max-width: 90ch; }
-    .caravan-plan-form .field-instruct em { display: block; margin-top: 6px; font-size: 13px; line-height: 1.6; }
-    .caravan-plan-form .field-instruct em br { display: block; content: ""; margin-top: 6px; }
-    .caravan-plan-form .field-control > b { display: inline-block; margin: 0 8px 0 4px; }
-    .caravan-plan-form h4, .caravan-plan-form .table-heading { margin: 24px 0 10px; }
-    .caravan-plan-form .field-control > p,
-    .caravan-plan-form .field-control > div { margin: 0 0 18px; }
-    .caravan-plan-form .field-control div > b, .caravan-plan-form .field-control p > b { display: block; margin-bottom: 6px; }
-    .caravan-plan-form .checkbox-label { margin: 0 0 10px; line-height: 1.5; }
-    .caravan-plan-form .field-control select { margin: 6px 16px 6px 0; }
-    .caravan-plan-form .field-control label + select,
-    .caravan-plan-form .field-control b + select { margin-left: 0; }
-</style>
+<?php include __DIR__ . '/_styles.php'; ?>
 <div class="panel">
     <div class="panel-heading">
         <div class="title-bar">
@@ -54,7 +38,7 @@ $site = $manifest['site'] ?? [];
             </table>
         <?php endif; ?>
 
-        <form method="post" action="<?= $action ?>" class="caravan-plan-form">
+        <form method="post" action="<?= $action ?>" class="caravan-plan-form caravan-form">
             <input type="hidden" name="csrf_token" value="<?= CSRF_TOKEN ?>">
 
             <h4><?= lang('caravan_channels') ?></h4>
@@ -165,7 +149,7 @@ $site = $manifest['site'] ?? [];
             <?php if (isset($plan['structure'])) : $st = $plan['structure']; $mm = $st['main_menu'] ?? null; ?>
             <fieldset>
                 <input type="hidden" name="structure_present" value="1">
-                <div class="field-instruct"><label><?= lang('caravan_structure') ?></label><em><?= lang('caravan_structure_desc') ?><?php if ($mm) : ?><br><?= $e(sprintf(lang('caravan_structure_main_why'), $mm['name'] ?? '', $mm['why'] ?? '')) ?><?php endif; ?></em></div>
+                <div class="field-instruct"><label><?= lang('caravan_structure') ?></label><em><?= lang('caravan_structure_desc') ?><?php if ($mm) : ?><br><?= $e(($mm['why'] ?? '') === 'chosen in the control panel' ? sprintf(lang('caravan_structure_main_chosen'), $mm['name'] ?? '') : sprintf(lang('caravan_structure_main_why'), $mm['name'] ?? '', $mm['why'] ?? '')) ?><?php endif; ?></em></div>
                 <div class="field-control">
                     <label class="checkbox-label"><input type="checkbox" name="structure_enabled" value="y" <?= ! empty($st['enabled']) ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_structure_enable') ?></div></label>
                     <p><?= lang('caravan_structure_main_menu') ?><br><select name="structure_main_menu" <?= $dis ?>>
