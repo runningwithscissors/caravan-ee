@@ -1,0 +1,10 @@
+{!-- [[CHANNEL_TITLE]]: the list at /[[PREFIX]] (template route; written by Caravan). --}
+{layout="[[GROUP]]/_layout"}
+{layout:set name="title"}[[CHANNEL_TITLE]]{/layout:set}
+<h1>[[CHANNEL_TITLE]]</h1>
+<div class="listing">
+{exp:channel:entries channel="[[CHANNEL]]" dynamic="no" limit="20" paginate="bottom" disable="categories|member_data"}
+<article><h2><a href="{path='[[PREFIX]]/{url_title}'}">{title}</a></h2>[[LIST_FIELDS]]</article>
+{paginate}<p>{if previous_page}<a href="{auto_path}">Newer</a>{/if} {if next_page}<a href="{auto_path}">Older</a>{/if}</p>{/paginate}
+{/exp:channel:entries}
+</div>

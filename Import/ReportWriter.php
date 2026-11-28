@@ -53,6 +53,12 @@ final class ReportWriter
         }
         $md .= sprintf("| redirects | rows in redirects.csv | %d |\n\n", $data['redirects']);
 
+        $warnings = \BisonDigital\Caravan\Plan\Warnings::for($this->ctx->plan);
+        if ($warnings) {
+            $md .= "## Warnings\n\n" . implode('', array_map(fn ($w) => "- {$w}\n", $warnings)) . "\n";
+        }
+        $md .= $this->starterTemplates();
+
         $content = $data['counts']['content'] ?? [];
         if (! empty($content['page-builder entries cleaned'])) {
             $md .= "## Page-builder content\n\n";
@@ -76,6 +82,8 @@ final class ReportWriter
             'WordPress links left in content'               => ['Links to WordPress pages left in content', 'These still point at the old site. Redirect them with redirects.csv, or rewrite them once the EE URLs are final.'],
             'forms to rebuild'                              => ['Forms to rebuild', 'WordPress forms post to WordPress, so they cannot submit once the site moves. Rebuild each one in ExpressionEngine (content.forms = remove takes them out of the content).'],
             'seo settings not imported'                     => ['SEO settings not imported', 'Indexing settings another plugin kept for the source site. A migration does not copy them: on the trial site they would have hidden the whole blog from search engines. Set robots per entry in MetaCraft where wanted.'],
+            'starter templates'                             => ['Starter templates left alone', 'Caravan never changes or deletes a starter template once someone has edited it.'],
+            'menu snippets'                                 => ['Menu snippets left alone', 'Caravan never changes or deletes a menu snippet once someone has edited it.'],
             'Links to the old site left unchanged'          => ['Links to the old site left unchanged', 'Links to imported entries were rewritten to their new URLs (see "links to the old site rewritten" above). These were not, for the reason given; redirects.csv covers the old entry URLs.'],
         ];
         foreach ($sections as $topic => [$title, $intro]) {
@@ -117,6 +125,30 @@ final class ReportWriter
         }
 
         return $md . "\n";
+    }
+
+    /** The starter template group and its templates (with their routes), from the identity map. */
+    private function starterTemplates(): string
+    {
+        $rows = $this->ctx->map->rows('template');
+        if (! $rows) {
+            return '';
+        }
+        $groupId = (int) $this->ctx->map->eeId('template_group', 'starter');
+        $group = $groupId ? ee('Model')->get('TemplateGroup', $groupId)->first() : null;
+        $list = [];
+        foreach (array_reverse($rows) as $r) {
+            $t = ee('Model')->get('Template', $r['ee_id'])->first();
+            if ($t) {
+                $route = ee('Model')->get('TemplateRoute')->filter('template_id', $t->template_id)->first();
+                $list[] = '`' . $t->template_name . '`' . ($route ? ' (' . $route->route . ')' : '');
+            }
+        }
+        $md = "## Starter templates\n\n";
+        $md .= sprintf("Template group `%s`%s: %s.\n\n", $group ? $group->group_name : '?', $group && $group->is_site_default ? ' (the site\'s default group)' : '', implode(', ', $list));
+        $md .= "A plain starting point so the imported content displays: replace or edit them freely. Caravan updates them on re-import and removes them on undo only while nobody has edited them.\n\n";
+
+        return $md;
     }
 
     private function section(string $title, ?string $intro, array $items): string
@@ -198,8 +230,12 @@ final class ReportWriter
             ->order_by('old_path')
             ->get(Redirects::table())->result_array();
         if (! $rows) {
-            @unlink($dir . '/redirects.nginx.conf');
-            @unlink($dir . '/redirects.htaccess');
+            // EE's error handler reports even suppressed warnings: only delete what is there.
+            foreach (['redirects.nginx.conf', 'redirects.htaccess'] as $f) {
+                if (is_file($dir . '/' . $f)) {
+                    unlink($dir . '/' . $f);
+                }
+            }
 
             return;
         }

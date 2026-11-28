@@ -57,14 +57,14 @@ final class StructureTree
         foreach ((array) ($this->plan['page_channels'] ?? []) as $type) {
             if ($id = $this->ctx->map->eeId('post_type', $type)) {
                 $pageChannels[$type] = (int) $id;
-                $this->role((int) $id, 'page', (int) ($this->plan['template_id'] ?? 0), $type);
+                $this->role((int) $id, 'page', $this->template('template_id'), $type);
             }
         }
         $listingFor = [];
         foreach ((array) ($this->plan['listings'] ?? []) as $type => $wpPage) {
             $channelId = (int) $this->ctx->map->eeId('post_type', (string) $type);
             if ($channelId && $wpPage) {
-                $this->role($channelId, 'listing', (int) ($this->plan['listing_template_id'] ?? 0), (string) $type);
+                $this->role($channelId, 'listing', $this->template('listing_template_id'), (string) $type);
                 $listingFor[(int) $wpPage] = $channelId;
             }
         }
@@ -80,6 +80,17 @@ final class StructureTree
 
         ee()->cache->delete('/site_pages/', \Cache::GLOBAL_SCOPE);
         self::$uris = null;
+    }
+
+    /** A plan template setting as an ID: "starter" is the starter template Caravan created. */
+    private function template(string $key): int
+    {
+        $v = $this->plan[$key] ?? 0;
+        if ($v === 'starter') {
+            return StarterTemplates::templateId($this->ctx, $key === 'template_id' ? 'page' : 'entry');
+        }
+
+        return (int) $v;
     }
 
     /**
@@ -249,7 +260,7 @@ final class StructureTree
             'channel_id'    => $channelId,
             'entry_id'      => $entryId,
             'uri'           => $uri,
-            'template_id'   => (int) ($this->plan['template_id'] ?? 0),
+            'template_id'   => $this->template('template_id'),
             'hidden'        => $hidden,
             'listing_cid'   => $listingChannel,
             'structure_uri' => $isFront ? '' : $urlTitle,

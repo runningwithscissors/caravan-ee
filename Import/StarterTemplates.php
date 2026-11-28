@@ -1,0 +1,454 @@
+<?php
+
+namespace BisonDigital\Caravan\Import;
+
+use BisonDigital\Caravan\Bundle\BundleReader;
+use BisonDigital\Caravan\Plan\Plan;
+
+/**
+ * Starter templates (plan.templates): a small template group, so a site that had no templates
+ * shows its imported content straight away. Sources are in starter/, filled in from the plan's
+ * channel and field names.
+ *
+ * - `_layout`  page shell: the main menu ({exp:structure:nav}) and the footer menu's snippet
+ * - `page`     Structure pages, with the entries of a Structure listing under them
+ * - `entry`    one entry found from the URL (entries of a Structure listing)
+ * - `index`    the default group's index: entries at /{url_title} (only with Strict URLs off)
+ * - two per channel at /{prefix}/{url_title}: `{prefix}` lists it at /{prefix} and
+ *   `{prefix}_entry` shows each entry, through template routes, so they work whatever the
+ *   Strict URLs setting
+ *
+ * Created through EE's models, never raw SQL (EE writes the files and caches). Each template's
+ * hash is kept in the identity map: a template someone has edited since is never updated or
+ * deleted again (re-import and undo report it instead).
+ */
+final class StarterTemplates
+{
+    private Context $ctx;
+    private array $plan;
+
+    public function __construct(Context $ctx)
+    {
+        $this->ctx = $ctx;
+        $this->plan = (array) ($ctx->plan->get('templates') ?? []);
+    }
+
+    public static function enabled(Plan $plan): bool
+    {
+        return ! empty(((array) $plan->get('templates', []))['create']);
+    }
+
+    /**
+     * What the plan gives a template for, worked out from the plan alone (dry run and import agree).
+     *
+     * @return array{group: string, page: bool, entry: string[], root: string[], routed: array<string, array>, layout_footer: ?string, templates: string[], none: string[]}
+     */
+    public static function layout(Plan $plan, ?BundleReader $bundle = null): array
+    {
+        $structure = (array) $plan->get('structure', []);
+        $structureOn = ! empty($structure['enabled']) && StructureTree::available();
+        $pages = $structureOn ? (array) ($structure['page_channels'] ?? []) : [];
+        $listed = $structureOn ? array_keys((array) ($structure['listings'] ?? [])) : [];
+        $out = ['group' => (string) (((array) $plan->get('templates', []))['group'] ?? 'site'), 'page' => (bool) $pages, 'entry' => [], 'root' => [], 'routed' => [], 'layout_footer' => null, 'none' => []];
+        foreach ($plan->channels() as $c) {
+            if (in_array($c['post_type'], $pages, true)) {
+                continue;
+            }
+            $pattern = (string) ($c['url_pattern'] ?? '');
+            if (in_array($c['post_type'], $listed, true)) {
+                $out['entry'][] = $c['post_type'];
+            } elseif ($pattern === '/{url_title}') {
+                $out['root'][] = $c['post_type'];
+            } elseif (preg_match('#^/([a-z0-9][a-z0-9_-]*)/\{url_title\}$#i', $pattern, $m) && ! isset($out['routed'][strtolower($m[1])])) {
+                $out['routed'][strtolower($m[1])] = $c;
+            } else {
+                $out['none'][] = $c['post_type'];
+            }
+        }
+        if ($bundle) {
+            foreach (MenuSnippets::planned($plan, $bundle) as $s) {
+                if (in_array('footer', array_map('strtolower', (array) $s['locations']), true) || str_contains(strtolower((string) $s['menu']), 'footer')) {
+                    $out['layout_footer'] = $s['name'];
+                    break;
+                }
+            }
+        }
+        $names = ['_layout'];
+        if ($out['page']) {
+            $names[] = 'page';
+        }
+        if ($out['entry']) {
+            $names[] = 'entry';
+        }
+        if ($out['root'] && ! empty(((array) $plan->get('templates', []))['make_default'])) {
+            $names[] = 'index';
+        }
+        foreach (array_keys($out['routed']) as $prefix) {
+            $names[] = self::routedName($prefix);
+            $names[] = self::routedName($prefix) . '_entry';
+        }
+        $out['templates'] = $names;
+
+        return $out;
+    }
+
+    /** The starter template's EE ID ('page', 'entry'…), or 0. */
+    public static function templateId(Context $ctx, string $name): int
+    {
+        return (int) $ctx->map->eeId('template', $name);
+    }
+
+    /** The phase: create or update the group and its templates. */
+    public function build(): void
+    {
+        if (empty($this->plan['create'])) {
+            return;
+        }
+        $layout = self::layout($this->ctx->plan, $this->ctx->bundle);
+        $group = $this->group($layout['group']);
+        if (! $group) {
+            return;
+        }
+        $sources = $this->sources($layout);
+        foreach ($sources as $name => [$data, $route]) {
+            $this->write($group, $name, $data, $route);
+        }
+        // Starter templates the plan no longer needs (re-import after a plan change).
+        $stale = array_filter($this->ctx->map->rows('template'), fn ($r) => ! isset($sources[$r['source_id']]));
+        if ($stale) {
+            self::undo($stale, [], fn () => null);
+            foreach ($stale as $r) {
+                if (! ee('Model')->get('Template', $r['ee_id'])->count()) {
+                    $this->ctx->map->forget('template', $r['source_id']);
+                    $this->ctx->report->count('templates', 'starter templates no longer needed, removed');
+                } else {
+                    $this->ctx->report->note('starter templates', "{$group->group_name}/{$r['source_id']} is no longer needed by the plan but was edited: left as it is");
+                }
+            }
+        }
+        if ($layout['root'] && ! in_array('index', $layout['templates'], true)) {
+            $this->ctx->report->note('starter templates', 'entries at /{url_title} (' . implode(', ', $layout['root']) . ') need the default template group\'s index template: this site\'s default group is not Caravan\'s');
+        }
+        if ($layout['none']) {
+            $this->ctx->report->note('starter templates', 'channels without a starter template (their URL pattern needs one of your own): ' . implode(', ', $layout['none']));
+        }
+    }
+
+    /** @return array<string, array{0: string, 1: ?string}> name → [template data, route] */
+    private function sources(array $layout): array
+    {
+        $group = $layout['group'];
+        $structureOn = ! empty($this->ctx->plan->get('structure')['enabled']) && StructureTree::available();
+        $out = [];
+        $out['_layout'] = [self::fill('_layout', [
+            'MAIN_NAV'   => $structureOn ? '<nav>{exp:structure:nav max_depth="2" show_depth="2" current_class="here"}</nav>' : '',
+            'FOOTER_NAV' => $layout['layout_footer'] ? '<nav>{' . $layout['layout_footer'] . '}</nav>' : '',
+        ]), null];
+        if ($layout['page']) {
+            $types = (array) ($this->ctx->plan->get('structure')['page_channels'] ?? []);
+            $out['page'] = [self::fill('page', ['GROUP' => $group, 'PAGE_FIELDS' => $this->branches($types, false)]), null];
+        }
+        if ($layout['entry']) {
+            $out['entry'] = [self::fill('entry', [
+                'ENTRY_PURPOSE' => 'One entry found from the URL: Structure listing entries',
+                'GROUP'         => $group,
+                'ENTRY_PARAMS'  => 'dynamic="yes"',
+                'ENTRY_BRANCHES' => $this->branches($layout['entry'], true),
+            ]), null];
+        }
+        if (in_array('index', $layout['templates'], true)) {
+            $channels = array_values(array_filter(array_map(fn ($t) => $this->ctx->plan->channel($t)['name'] ?? null, $layout['root'])));
+            $out['index'] = [self::fill('entry', [
+                'ENTRY_PURPOSE' => 'The default group\'s index: with Strict URLs off, EE sends /{url_title} here',
+                'GROUP'         => $group,
+                'ENTRY_PARAMS'  => 'channel="' . implode('|', $channels) . '" url_title="{segment_1}" dynamic="no"',
+                'ENTRY_BRANCHES' => $this->branches($layout['root'], true),
+            ]), null];
+        }
+        foreach ($layout['routed'] as $prefix => $c) {
+            $values = [
+                'GROUP'         => $group,
+                'CHANNEL'       => $c['name'],
+                'CHANNEL_TITLE' => (string) ($c['title'] ?? $c['name']),
+                'PREFIX'        => $prefix,
+                'LIST_FIELDS'   => ($f = $this->field($c['post_type'], 'excerpt')) ? '{' . $f . '}' : '',
+                'ENTRY_FIELDS'  => $this->fields($c['post_type'], true),
+            ];
+            // Two routes: EE's optional route segments still need the slash, so /project alone
+            // would not match /project/{url_title}.
+            $out[self::routedName($prefix)] = [self::fill('channel-list', $values), '/' . $prefix];
+            $out[self::routedName($prefix) . '_entry'] = [self::fill('channel-entry', $values), '/' . $prefix . '/{url_title}'];
+        }
+
+        return $out;
+    }
+
+    private static function routedName(string $prefix): string
+    {
+        return in_array($prefix, ['_layout', 'page', 'entry', 'index'], true) ? $prefix . '_list' : $prefix;
+    }
+
+    /** One `{if channel_short_name == …}` branch per channel (one channel: just its fields). */
+    private function branches(array $types, bool $dated): string
+    {
+        if (count($types) === 1) {
+            return $this->fields($types[0], $dated);
+        }
+        $out = [];
+        foreach ($types as $type) {
+            $name = $this->ctx->plan->channel($type)['name'] ?? $type;
+            $out[] = '{if channel_short_name == "' . $name . '"}' . "\n" . $this->fields($type, $dated) . "\n{/if}";
+        }
+
+        return implode("\n", $out);
+    }
+
+    /** Date, featured image and body for one channel's entry. */
+    private function fields(string $type, bool $dated): string
+    {
+        $lines = [];
+        if ($dated) {
+            $lines[] = '<p class="meta">{entry_date format="%F %j, %Y"}</p>';
+        }
+        if ($f = $this->field($type, 'featured_media')) {
+            $lines[] = '{' . $f . '}<p><img src="{url}" alt="{title}"></p>{/' . $f . '}';
+        }
+        if ($f = $this->field($type, 'content')) {
+            $lines[] = '{' . $f . '}';
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /** The EE field a channel's core WordPress value (content, excerpt, featured_media) went into. */
+    private function field(string $type, string $core): ?string
+    {
+        $channel = $this->ctx->plan->channel($type);
+        foreach ((array) ($channel['field_groups'] ?? []) as $key) {
+            foreach ((array) ($this->ctx->plan->fieldGroup($key)['fields'] ?? []) as $spec) {
+                if (($spec['source']['core'] ?? null) === $core && Plan::imports($spec) && empty($spec['hidden'])) {
+                    return (string) $spec['name'];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static function fill(string $source, array $values): string
+    {
+        $text = (string) file_get_contents(dirname(__DIR__) . '/starter/' . $source . '.html');
+        foreach ($values as $k => $v) {
+            $text = str_replace('[[' . $k . ']]', (string) $v, $text);
+        }
+
+        return preg_replace("/\n{3,}/", "\n\n", preg_replace('/^[ \t]+$/m', '', $text));
+    }
+
+    /** The group Caravan made (re-import), or a new one; null when the name is taken by someone else. */
+    private function group(string $name)
+    {
+        $id = (int) $this->ctx->map->eeId('template_group', 'starter');
+        if ($id && ($g = ee('Model')->get('TemplateGroup', $id)->first())) {
+            return $g;
+        }
+        if ($id) {
+            $this->ctx->map->forget('template_group', 'starter'); // deleted since: start again
+        }
+        if (ee('Model')->get('TemplateGroup')->filter('site_id', $this->ctx->siteId)->filter('group_name', $name)->count()) {
+            $this->ctx->report->note('starter templates', "template group \"{$name}\" already exists and is not Caravan's: no starter templates were created (choose another name in plan.templates.group)");
+
+            return null;
+        }
+        $makeDefault = ! empty($this->plan['make_default'])
+            && ! ee('Model')->get('TemplateGroup')->filter('site_id', $this->ctx->siteId)->filter('is_site_default', 'y')->count();
+        $g = ee('Model')->make('TemplateGroup', [
+            'site_id'         => $this->ctx->siteId,
+            'group_name'      => $name,
+            'is_site_default' => $makeDefault,
+        ]);
+        $result = $g->validate();
+        if (! $result->isValid()) {
+            $this->ctx->report->note('starter templates', "template group \"{$name}\" not created: " . self::errors($result));
+
+            return null;
+        }
+        $g->save();
+        $this->ctx->map->record('template_group', 'starter', 'template_group', (int) $g->group_id, true, ['default' => $makeDefault]);
+        $this->ctx->report->count('templates', 'template group created');
+        if ($makeDefault) {
+            $this->ctx->report->count('templates', 'made the site\'s default template group');
+        }
+
+        return $g;
+    }
+
+    private function write($group, string $name, string $data, ?string $route): void
+    {
+        $where = $group->group_name . '/' . $name;
+        $id = (int) $this->ctx->map->eeId('template', $name);
+        if ($id) {
+            $t = ee('Model')->get('Template', $id)->first();
+            if (! $t) {
+                $this->ctx->report->note('starter templates', "{$where} was deleted after Caravan created it: not created again");
+
+                return;
+            }
+            $hash = $this->hashFor('template', $name);
+            if (! self::unchanged($t, $hash)) {
+                $this->ctx->report->note('starter templates', "{$where} was edited after Caravan created it: left as it is");
+
+                return;
+            }
+            $this->route($t, $route, $where);
+            if ($t->template_data === $data) {
+                return;
+            }
+            $t->template_data = $data;
+            $t->edit_date = ee()->localize->now;
+            $t->save();
+            $this->ctx->map->record('template', $name, 'template', $id, true, ['hash' => md5($data), 'group' => $group->group_name]);
+            $this->ctx->report->count('templates', 'starter templates updated');
+
+            return;
+        }
+
+        if (ee('Model')->get('Template')->filter('group_id', $group->group_id)->filter('template_name', $name)->count()) {
+            $this->ctx->report->note('starter templates', "{$where} already exists and is not Caravan's: left as it is");
+
+            return;
+        }
+        $t = ee('Model')->make('Template', [
+            'site_id'        => $this->ctx->siteId,
+            'group_id'       => $group->group_id,
+            'template_name'  => $name,
+            'template_type'  => 'webpage',
+            'template_data'  => $data,
+            'template_notes' => 'Starter template written by Caravan.',
+            'edit_date'      => ee()->localize->now,
+            'last_author_id' => 0,
+        ]);
+        $result = $t->validate();
+        if (! $result->isValid()) {
+            $this->ctx->report->note('starter templates', "{$where} not created: " . self::errors($result));
+
+            return;
+        }
+        $t->save();
+        $this->route($t, $route, $where);
+        $this->ctx->map->record('template', $name, 'template', (int) $t->template_id, true, ['hash' => md5($data), 'group' => $group->group_name]);
+        $this->ctx->report->count('templates', 'starter templates created');
+    }
+
+    /** Give a starter template its route (or none), replacing a different one. */
+    private function route($t, ?string $route, string $where): void
+    {
+        $r = ee('Model')->get('TemplateRoute')->filter('template_id', $t->template_id)->first();
+        if ($r && $r->route === $route) {
+            return;
+        }
+        if ($r) {
+            $r->delete();
+        }
+        if ($route === null) {
+            return;
+        }
+        $r = ee('Model')->make('TemplateRoute', ['template_id' => $t->template_id, 'route' => $route, 'route_required' => false, 'order' => 0]);
+        $rv = $r->validate();
+        if ($rv->isValid()) {
+            $r->save();
+        } else {
+            $this->ctx->report->note('starter templates', "{$where}: route {$route} not set (" . self::errors($rv) . ')');
+        }
+    }
+
+    private function hashFor(string $kind, string $sourceId): ?string
+    {
+        foreach ($this->ctx->map->rows($kind) as $row) {
+            if ($row['source_id'] === $sourceId) {
+                return $row['meta']['hash'] ?? null;
+            }
+        }
+
+        return null;
+    }
+
+    /** Unchanged since Caravan wrote it: in the database and, when templates are saved as files, on disk. */
+    public static function unchanged($template, ?string $hash): bool
+    {
+        if ($hash === null || md5((string) $template->template_data) !== $hash) {
+            return false;
+        }
+        $path = $template->getFilePath();
+        if ($path && is_file($path) && md5((string) file_get_contents($path)) !== $hash) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Undo: delete the starter templates nobody has changed, then the group if nothing else is
+     * in it. Edited templates (and so their group) stay; the log names them.
+     *
+     * @param array[] $templates identity rows of kind template
+     * @param array[] $groups    identity rows of kind template_group
+     */
+    public static function undo(array $templates, array $groups, callable $log): void
+    {
+        $kept = [];
+        $deleted = 0;
+        foreach ($templates as $row) {
+            if (! $row['created_by_caravan']) {
+                continue;
+            }
+            $t = ee('Model')->get('Template', $row['ee_id'])->first();
+            if (! $t) {
+                continue;
+            }
+            if (! self::unchanged($t, $row['meta']['hash'] ?? null)) {
+                $kept[] = ($row['meta']['group'] ?? '?') . '/' . $t->template_name;
+                continue;
+            }
+            ee('Model')->get('TemplateRoute')->filter('template_id', $t->template_id)->delete();
+            $path = $t->getFilePath();
+            $t->delete();
+            if ($path && is_file($path)) {
+                @unlink($path);
+            }
+            $deleted++;
+        }
+        if ($deleted) {
+            $log(sprintf('Deleted %d starter templates', $deleted));
+        }
+        foreach ($kept as $k) {
+            $log("Kept starter template {$k}: it was edited after Caravan created it");
+        }
+        foreach ($groups as $row) {
+            $g = $row['created_by_caravan'] ? ee('Model')->get('TemplateGroup', $row['ee_id'])->first() : null;
+            if (! $g) {
+                continue;
+            }
+            $left = ee('Model')->get('Template')->filter('group_id', $g->group_id)->count();
+            $path = $g->getFolderPath();
+            $files = $path && is_dir($path) ? array_diff(scandir($path), ['.', '..', '.DS_Store']) : [];
+            if ($left || $files) {
+                $log("Kept template group {$g->group_name}: it still holds templates or files");
+                continue;
+            }
+            $g->delete();
+            $log("Deleted template group {$g->group_name}");
+        }
+        ee()->functions->clear_caching('all');
+    }
+
+    private static function errors($result): string
+    {
+        $out = [];
+        foreach ($result->getAllErrors() as $field => $errors) {
+            $out[] = $field . ': ' . implode(' ', array_map('strip_tags', (array) $errors));
+        }
+
+        return implode('; ', $out);
+    }
+}

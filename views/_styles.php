@@ -17,4 +17,5 @@
     .caravan-form .field-control > input[type=file],
     .caravan-form .field-control > input[type=text] { display: block; margin: 4px 0 16px; }
     .caravan-form > .panel-body > p { margin-bottom: 20px; }
+    .caravan-form .caravan-hint { display: block; margin-top: 4px; max-width: 72ch; font-size: 13px; line-height: 1.5; color: var(--ee-text-secondary, #6c6f8a); }
 </style>

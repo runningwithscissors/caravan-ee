@@ -1,0 +1,47 @@
+{!-- Starter layout written by Caravan. Edit freely: once changed, Caravan leaves it alone. --}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{if layout:title}{layout:title} · {/if}{site_name}</title>
+<style>
+  :root { --ink: #1f2a1f; --muted: #5b6b5b; --accent: #2f6b3a; --line: #dfe6dc; --bg: #fbfcf9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  a { color: var(--accent); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+  header.site { border-bottom: 1px solid var(--line); background: #fff; }
+  header.site .wrap { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 18px; padding-bottom: 18px; flex-wrap: wrap; }
+  .brand { font-weight: 700; font-size: 20px; text-decoration: none; color: var(--ink); }
+  nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 22px; flex-wrap: wrap; }
+  nav li { position: relative; }
+  nav a { text-decoration: none; color: var(--ink); }
+  nav a:hover, nav .here > a { color: var(--accent); }
+  header nav li ul { display: none; position: absolute; top: 100%; left: -12px; background: #fff; border: 1px solid var(--line); padding: 8px 12px; flex-direction: column; gap: 6px; min-width: 190px; z-index: 5; }
+  header nav li:hover > ul { display: flex; }
+  main { padding: 40px 0 64px; }
+  main h1 { font-size: 34px; line-height: 1.2; margin: 0 0 24px; }
+  main img { max-width: 100%; height: auto; }
+  .meta { color: var(--muted); font-size: 14px; margin: -14px 0 24px; }
+  .crumbs { font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+  .listing article { padding: 18px 0; border-bottom: 1px solid var(--line); }
+  .listing h2 { font-size: 22px; margin: 0 0 6px; }
+  footer.site { border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; padding: 24px 0 40px; }
+  footer.site ul { gap: 16px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="{site_url}">{if site_name}{site_name}{if:else}Home{/if}</a>
+  [[MAIN_NAV]]
+</div></header>
+<main><div class="wrap">
+{layout:contents}
+</div></main>
+<footer class="site"><div class="wrap">
+  [[FOOTER_NAV]]
+  {if site_name}<p>{site_name}</p>{/if}
+</div></footer>
+</body>
+</html>

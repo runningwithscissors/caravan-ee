@@ -293,6 +293,19 @@ final class Plan
                 }
             }
         }
+        foreach (['template_id', 'listing_template_id'] as $k) {
+            $v = $this->data['structure'][$k] ?? 0;
+            if ($v === 'starter') {
+                if (empty($this->data['templates']['create'])) {
+                    $problems[] = "structure.{$k} is \"starter\" but templates.create is off";
+                }
+            } elseif (! is_int($v) && ! ctype_digit((string) $v)) {
+                $problems[] = "structure.{$k} must be a template ID, \"starter\" or 0";
+            }
+        }
+        if (! empty($this->data['templates']['create']) && ! preg_match('/^[a-z0-9_-]{1,50}$/i', (string) ($this->data['templates']['group'] ?? ''))) {
+            $problems[] = 'templates.group must be a template group name (letters, numbers, - and _)';
+        }
         $pp = (string) ($this->data['password_protected']['status'] ?? 'closed');
         if (! in_array($pp, array_merge(['open', 'closed'], array_values((array) ($this->data['statuses'] ?? []))), true)) {
             $problems[] = "password_protected.status \"{$pp}\" must be open, closed or a status the plan maps to";

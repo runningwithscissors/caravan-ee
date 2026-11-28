@@ -1,0 +1,9 @@
+{!-- [[CHANNEL_TITLE]]: each entry at /[[PREFIX]]/{url_title} (template route; written by Caravan). --}
+{layout="[[GROUP]]/_layout"}
+{exp:channel:entries channel="[[CHANNEL]]" url_title="{segment:url_title}" dynamic="no" limit="1" require_entry="yes" disable="categories|member_data|pagination"}
+{layout:set name="title"}{title}{/layout:set}
+<div class="crumbs"><a href="{path='[[PREFIX]]'}">[[CHANNEL_TITLE]]</a> ›</div>
+<h1>{title}</h1>
+[[ENTRY_FIELDS]]
+{if no_results}{redirect="404"}{/if}
+{/exp:channel:entries}

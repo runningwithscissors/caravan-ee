@@ -9,7 +9,8 @@ use BisonDigital\Caravan\Plan\Plan;
  * One import run, driven batch by batch, resumable.
  *
  * Phases: structure → members → categories → category_parents → media →
- * entries:{type}… → references:{type}… → report.
+ * entries:{type}… → starter_templates → structure_tree → references:{type}… → comments →
+ * menu_snippets → seo:{type}… → redirects… → report.
  *
  * Record phases read an NDJSON file from a committed byte offset. Each record is written
  * in its own DB transaction together with its identity-map row, so a killed process leaves
@@ -139,8 +140,9 @@ final class ImportJob
             'members'    => ['members'],
             'categories' => ['categories', 'category_parents'],
             'media'      => $withMedia ? ['media'] : [],
-            'entries'    => array_merge($entries, ! empty($plan->get('structure')['enabled']) && StructureTree::available() ? ['structure_tree'] : [], $refs),
+            'entries'    => array_merge($entries, StarterTemplates::enabled($plan) ? ['starter_templates'] : [], ! empty($plan->get('structure')['enabled']) && StructureTree::available() ? ['structure_tree'] : [], $refs),
             'comments'   => ! empty($plan->get('comments')['import']) && CommentImporter::available() ? ['comments'] : [],
+            'menus'      => MenuSnippets::enabled($plan) ? ['menu_snippets'] : [],
             'seo'        => $seo,
             'redirects'  => array_merge($redirects, $redirectsOn && ! empty($plan->get('attachment_pages')) ? ['redirects_media'] : []),
         ];
@@ -224,6 +226,18 @@ final class ImportJob
 
                 if ($phase === 'structure') {
                     (new StructureApplier($ctx))->apply();
+                    $progress($phase, 1, 1);
+                    $this->advance();
+                    continue;
+                }
+                if ($phase === 'starter_templates') {
+                    (new StarterTemplates($ctx))->build();
+                    $progress($phase, 1, 1);
+                    $this->advance();
+                    continue;
+                }
+                if ($phase === 'menu_snippets') {
+                    (new MenuSnippets($ctx))->build();
                     $progress($phase, 1, 1);
                     $this->advance();
                     continue;
@@ -325,7 +339,7 @@ final class ImportJob
     {
         $phase = $this->currentPhase();
         $total = null;
-        if (! in_array($phase, ['structure', 'report', 'finished'], true) && $this->ctx) {
+        if (! in_array($phase, ['structure', 'structure_tree', 'starter_templates', 'menu_snippets', 'report', 'finished'], true) && $this->ctx) {
             $total = $this->fileFor($phase)[1];
         }
 

@@ -94,7 +94,8 @@ final class PlanForm
         if (isset($data['structure']) && ! empty($post['structure_present'])) {
             $data['structure']['enabled'] = ! empty($post['structure_enabled']);
             $data['structure']['hide_unlisted'] = ! empty($post['structure_hide_unlisted']);
-            $data['structure']['template_id'] = (int) ($post['structure_template_id'] ?? 0);
+            $tpl = (string) ($post['structure_template_id'] ?? '0');
+            $data['structure']['template_id'] = $tpl === 'starter' ? 'starter' : (int) $tpl;
             $menu = (string) ($post['structure_main_menu'] ?? '');
             if ($menu === '') {
                 $data['structure']['main_menu'] = null;
@@ -110,6 +111,18 @@ final class PlanForm
                 unset($listings['post']);
             }
             $data['structure']['listings'] = (object) $listings;
+        }
+        if (isset($data['templates']) && ! empty($post['templates_present'])) {
+            $data['templates']['create'] = ! empty($post['templates_create']);
+            $data['menus']['snippets'] = ! empty($post['menus_snippets']);
+            if (! $data['templates']['create'] && isset($data['structure'])) {
+                // Without starter templates, "starter" has nothing to point at.
+                foreach (['template_id', 'listing_template_id'] as $k) {
+                    if (($data['structure'][$k] ?? 0) === 'starter') {
+                        $data['structure'][$k] = 0;
+                    }
+                }
+            }
         }
         $choices = ['builder_html' => ['clean', 'keep'], 'links' => ['rewrite', 'keep'], 'forms' => ['keep', 'remove']];
         foreach ($choices as $key => $allowed) {

@@ -71,6 +71,16 @@ final class Undo
 
         $this->metacraftBefore($byKind, $log);
 
+        // Starter templates and menu snippets nobody has edited.
+        if (! empty($byKind['template']) || ! empty($byKind['template_group'])) {
+            StarterTemplates::undo($byKind['template'] ?? [], $byKind['template_group'] ?? [], $log);
+            ee()->db->where('source_site', $this->map->site())->where_in('kind', ['template', 'template_group'])->delete(CARAVAN_TABLE_PREFIX . 'ids');
+        }
+        if (! empty($byKind['snippet'])) {
+            MenuSnippets::undo($byKind['snippet'], $log);
+            ee()->db->where('source_site', $this->map->site())->where('kind', 'snippet')->delete(CARAVAN_TABLE_PREFIX . 'ids');
+        }
+
         // Structure nodes and channel roles first, through Structure's own delete.
         $pages = array_map(fn ($r) => (int) $r['ee_id'], array_filter($byKind['structure_page'] ?? [], fn ($r) => $r['created_by_caravan']));
         if ($pages || ! empty($byKind['structure_channel'])) {

@@ -382,7 +382,7 @@ final class Planner
                 'form_entries'    => array_sum(array_column($stats, 'forms')),
                 'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove".',
             ],
-        ] + $this->commentsPlan() + $this->structurePlan($types, $channels) + $this->attachmentPages() + [
+        ] + $this->commentsPlan() + $this->structurePlan($types, $channels) + $this->templatesPlan($channels) + $this->attachmentPages() + [
             'password_protected'      => [
                 'status' => 'closed',
                 'note'   => 'Entries password-protected in WordPress. EE has no per-entry password: "closed" keeps them off the site, "open" publishes them. Private and draft entries keep their own status.',
@@ -569,8 +569,11 @@ final class Planner
             }
         }
 
-        // Templates: what the site already uses for Structure pages and listings.
-        $tpl = fn (string $role) => (int) ee()->db->select('template_id')->where(['site_id' => $this->siteId, 'type' => $role])->where('template_id >', 0)->limit(1)->get('structure_channels')->row('template_id');
+        // Templates: what the site already uses for Structure pages and listings (one that still
+        // exists), else the starter templates when Caravan will create them.
+        $pre = ee()->db->dbprefix;
+        $tpl = fn (string $role) => (int) ee()->db->query("SELECT sc.template_id FROM {$pre}structure_channels sc JOIN {$pre}templates t ON t.template_id = sc.template_id WHERE sc.site_id = ? AND sc.type = ? LIMIT 1", [$this->siteId, $role])->row('template_id');
+        $starter = ! empty($this->templatesPlan($channels)['templates']['create']);
         $main = $this->mainMenu();
 
         return ['structure' => [
@@ -578,12 +581,53 @@ final class Planner
             'page_channels'       => $pageTypes,
             'listings'            => (object) $listings,
             'main_menu'           => $main,
-            'template_id'         => $tpl('page'),
-            'listing_template_id' => $tpl('listing'),
+            'template_id'         => $tpl('page') ?: ($starter ? 'starter' : 0),
+            'listing_template_id' => $tpl('listing') ?: ($starter ? 'starter' : 0),
             'hide_unlisted'       => true,
             'note'                => ! $available ? 'Structure is not installed: pages keep the plan\'s URL patterns.'
-                : 'Pages go into Structure: the front page as home (/), then the main menu\'s pages in its order and nesting, then the rest under their WordPress parents' . ' (hidden from navigation when hide_unlisted). listings: post type → WordPress page ID it is listed under. template_id 0 = no template: set one in Structure\'s channel settings.',
+                : 'Pages go into Structure: the front page as home (/), then the main menu\'s pages in its order and nesting, then the rest under their WordPress parents' . ' (hidden from navigation when hide_unlisted). listings: post type → WordPress page ID it is listed under. template_id / listing_template_id: a template ID, "starter" (the starter templates) or 0 (none: pages 404 until one is set in Structure).',
         ]];
+    }
+
+    /**
+     * plan.templates and plan.menus (format 1.1 bundles only, so a 1.0 bundle's plan is unchanged):
+     * starter templates in a new group, when there is something to show and the name is free;
+     * a snippet for each menu other than the main one.
+     *
+     * @param array[] $channels Planned channels.
+     */
+    private function templatesPlan(array $channels): array
+    {
+        if (! $this->bundle->hasFile('menus.ndjson')) {
+            return [];
+        }
+        $groups = $this->column("SELECT group_id, group_name FROM {pre}template_groups WHERE site_id = {$this->siteId}", 'group_id', 'group_name');
+        $owned = $this->ownedId('template_group', 'starter');
+        if ($owned !== null && isset($groups[$owned])) {
+            $name = (string) $groups[$owned];
+        } else {
+            $taken = array_map('strtolower', array_values($groups));
+            $name = 'site';
+            for ($n = 2; in_array($name, $taken, true); $n++) {
+                $name = 'site_' . $n;
+            }
+        }
+        $hasDefault = (int) ee()->db->where(['site_id' => $this->siteId, 'is_site_default' => 'y'])->count_all_results('template_groups') > 0;
+        $ownDefault = $owned !== null && (int) ee()->db->where(['group_id' => $owned, 'is_site_default' => 'y'])->count_all_results('template_groups') > 0;
+        $any = (bool) array_filter($channels, fn ($c) => ! empty($c['import']) && $c['entries'] > 0);
+
+        return [
+            'templates' => [
+                'create'       => $any,
+                'group'        => $name,
+                'make_default' => ! $hasDefault || $ownDefault,
+                'note'         => 'Starter templates: a plain template group so imported pages, posts and other entries display straight away. Caravan updates them on re-import and removes them on undo only while nobody has edited them. make_default: the group becomes the site default (only when the site has none), so entries at /{url_title} can be shown.',
+            ],
+            'menus' => [
+                'snippets' => true,
+                'note'     => 'snippets: each WordPress menu other than the main one becomes an EE snippet {caravan_menu_<name>} with the new URLs.',
+            ],
+        ];
     }
 
     /**

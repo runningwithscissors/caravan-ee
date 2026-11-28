@@ -45,7 +45,7 @@ class Plan extends Page
                     $new->validate();
                 } else {
                     $post = [];
-                    foreach (['channels', 'fields', 'statuses', 'members', 'upload_destination', 'seo_enabled', 'seo_mode', 'seo_fallback', 'seo_fallback_present', 'redirects_enabled', 'content_builder_html', 'content_links', 'content_forms', 'comments_present', 'comments_import', 'comments_pending', 'structure_present', 'structure_enabled', 'structure_main_menu', 'structure_listing_post', 'structure_template_id', 'structure_hide_unlisted'] as $key) {
+                    foreach (['channels', 'fields', 'statuses', 'members', 'upload_destination', 'seo_enabled', 'seo_mode', 'seo_fallback', 'seo_fallback_present', 'redirects_enabled', 'content_builder_html', 'content_links', 'content_forms', 'comments_present', 'comments_import', 'comments_pending', 'structure_present', 'structure_enabled', 'structure_main_menu', 'structure_listing_post', 'structure_template_id', 'structure_hide_unlisted', 'templates_present', 'templates_create', 'menus_snippets'] as $key) {
                         $value = ee()->input->post($key);
                         if ($value !== false && $value !== null) {
                             $post[$key] = $value;
@@ -113,7 +113,8 @@ class Plan extends Page
             }
             $cursor->close();
         }
-        $templates = [0 => lang('caravan_structure_no_template')];
+        $templates = isset($data['templates']) ? ['starter' => sprintf(lang('caravan_structure_starter_template'), $data['templates']['group'] ?? 'site')] : [];
+        $templates[0] = lang('caravan_structure_no_template');
         foreach (ee()->db->select('t.template_id, g.group_name, t.template_name')->from('templates t')->join('template_groups g', 'g.group_id = t.group_id')->where('t.site_id', ee()->config->item('site_id'))->order_by('g.group_name, t.template_name')->get()->result_array() as $t) {
             $templates[(int) $t['template_id']] = $t['group_name'] . '/' . $t['template_name'];
         }
@@ -122,6 +123,7 @@ class Plan extends Page
             'menus'        => $menus,
             'pages'        => $pages,
             'templates'    => $templates,
+            'warnings'     => \BisonDigital\Caravan\Plan\Warnings::for($plan),
             'job'          => $job,
             'planned'      => $planned,
             'manifest'     => $bundle->manifest(),

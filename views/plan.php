@@ -16,6 +16,9 @@ $site = $manifest['site'] ?? [];
     </div>
     <div class="panel-body">
         <?= ee('CP/Alert')->get('caravan') ?>
+        <?php foreach ($warnings as $w) : ?>
+            <?= ee('CP/Alert')->makeInline('caravan-warning')->asWarning()->withTitle(lang('caravan_warning'))->addToBody($e($w))->render() ?>
+        <?php endforeach; ?>
         <p>
             <?= $e($site['home'] ?? '') ?> · Caravan <?= $e($manifest['format_version'] ?? '') ?> · <?= $e($manifest['generated_at'] ?? '') ?>
             <?php if (! empty($manifest['options']['no_pii'])) : ?> · <?= lang('caravan_no_pii_note') ?><?php endif; ?>
@@ -159,11 +162,22 @@ $site = $manifest['site'] ?? [];
                     <p><?= lang('caravan_structure_listing') ?><br><select name="structure_listing_post" <?= $dis ?>>
                         <option value="0"><?= lang('caravan_structure_no_listing') ?></option>
                         <?php foreach ($pages as $id => $label) : ?><option value="<?= (int) $id ?>" <?= (int) (((array) ($st['listings'] ?? []))['post'] ?? 0) === (int) $id ? 'selected' : '' ?>><?= $e($label) ?></option><?php endforeach; ?>
-                    </select></p>
+                    </select><br><em class="caravan-hint"><?= lang('caravan_structure_listing_hint') ?></em></p>
                     <p><?= lang('caravan_structure_template') ?><br><select name="structure_template_id" <?= $dis ?>>
-                        <?php foreach ($templates as $id => $label) : ?><option value="<?= (int) $id ?>" <?= (int) ($st['template_id'] ?? 0) === (int) $id ? 'selected' : '' ?>><?= $e($label) ?></option><?php endforeach; ?>
+                        <?php foreach ($templates as $id => $label) : ?><option value="<?= $e($id) ?>" <?= (string) ($st['template_id'] ?? 0) === (string) $id ? 'selected' : '' ?>><?= $e($label) ?></option><?php endforeach; ?>
                     </select></p>
                     <label class="checkbox-label"><input type="checkbox" name="structure_hide_unlisted" value="y" <?= ! empty($st['hide_unlisted']) ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_structure_hide') ?></div></label>
+                </div>
+            </fieldset>
+            <?php endif; ?>
+
+            <?php if (isset($plan['templates'])) : $tp = $plan['templates']; ?>
+            <fieldset>
+                <input type="hidden" name="templates_present" value="1">
+                <div class="field-instruct"><label><?= lang('caravan_templates') ?></label><em><?= lang('caravan_templates_desc') ?></em></div>
+                <div class="field-control">
+                    <label class="checkbox-label"><input type="checkbox" name="templates_create" value="y" <?= ! empty($tp['create']) ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= sprintf(lang('caravan_templates_create'), '<code>' . $e($tp['group'] ?? 'site') . '</code>') ?></div></label>
+                    <label class="checkbox-label"><input type="checkbox" name="menus_snippets" value="y" <?= ! empty($plan['menus']['snippets']) ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_menus_snippets') ?></div></label>
                 </div>
             </fieldset>
             <?php endif; ?>

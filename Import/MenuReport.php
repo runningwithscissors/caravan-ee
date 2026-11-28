@@ -36,6 +36,10 @@ final class MenuReport
         $structureOn = ! empty($this->ctx->plan->get('structure')['enabled']) && StructureTree::available();
         $entries = $this->entries();
 
+        $snippets = [];
+        foreach (MenuSnippets::planned($this->ctx->plan, $this->ctx->bundle) as $sn) {
+            $snippets[$sn['key']] = $sn['name'];
+        }
         $out = [];
         $cursor = $this->ctx->bundle->cursor('menus.ndjson');
         while (($m = $cursor->next()) !== null) {
@@ -53,6 +57,7 @@ final class MenuReport
                 'name'      => $m['name'],
                 'locations' => $m['locations'],
                 'main'      => $isMain,
+                'snippet'   => $snippets[$m['source'] . ':' . $m['id']] ?? null,
                 'items'     => $items,
             ];
         }
@@ -68,9 +73,12 @@ final class MenuReport
             return '';
         }
         $md = "## Menus\n\n";
-        $md .= "Structure's navigation follows the main menu's pages. Everything else here has to be built in templates: `menus.json` (Report screen downloads) has every item with its new URL.\n\n";
+        $md .= "Structure's navigation follows the main menu's pages. Other menus become EE snippets (below) when plan.menus.snippets is on; `menus.json` (Report screen downloads) has every item with its new URL.\n\n";
         foreach ($menus as $m) {
             $md .= sprintf("### %s (%s%s)%s\n\n", $m['name'], $m['source'], $m['locations'] ? ', ' . implode(', ', $m['locations']) : '', $m['main'] ? ' — main menu, in Structure' : '');
+            if (! empty($m['snippet'])) {
+                $md .= "In templates: `{" . $m['snippet'] . "}` (an EE snippet with these items and their new URLs).\n\n";
+            }
             if (! $m['items']) {
                 $md .= "No items.\n\n";
                 continue;
