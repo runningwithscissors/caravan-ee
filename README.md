@@ -71,7 +71,8 @@ entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 | Forms | Listed in the report ("Forms to rebuild"): a WordPress form cannot submit after the move. `content.forms`: `keep` (default) or `remove` |
 | Comments (bundle 1.1) | EE's Comment module (when installed): approved → open, pending → pending, spam/trash skipped. EE comments are flat, so replies become comments on the same entry |
 | Pages (bundle 1.1) | Into Structure (first-party in EE 7.5) when installed: see below. `structure.enabled: false` keeps the URL patterns |
-| Menus (bundle 1.1) | The main menu shapes the Structure tree; every menu is listed in the report with each item's new URL, and `menus.json` (Report screen) has them for building other navigation |
+| Menus (bundle 1.1) | The main menu shapes the Structure tree; every other menu becomes an EE snippet `{caravan_menu_<name>}` with the new URLs (`menus.snippets`). Every menu is listed in the report, and `menus.json` (Report screen) has every item |
+| Templates (bundle 1.1) | Starter templates in a new template group (`templates`): see below |
 | Attachment pages (bundle 1.1) | Links to them point at the file; with redirects on, the old attachment URLs redirect to the files |
 | Image alt text | The EE file's title, which is what EE outputs as alt text |
 | SEO without an SEO plugin value | `seo.fallbacks` (default: the sources present, e.g. `hostinger`): another plugin's per-entry title and description are used where the SEO plugin stored none for the entry. Never its robots/noindex settings |
@@ -87,9 +88,39 @@ one named like a main menu (the plan says which and why; the plan screen can cha
 become a Structure listing under WordPress's posts page when the site has one, which changes their
 URLs to `/{posts page}/{url_title}` (turn redirects on). Structure gives each page its URL; where
 a URL is already taken by another Structure page, Structure picks another and the report says so.
-Pages need a template to render: choose one in the plan (`structure.template_id`) or later in
+Pages need a template to render: the starter template (`structure.template_id: "starter"`, the
+default when Structure has no template of its own), another template, or one chosen later in
 Structure's channel settings. Undo removes the pages from Structure and restores the channels'
-Structure roles.
+Structure roles. Posts listed under a page can be chosen on the plan screen even when WordPress
+had no posts page.
+
+**Starter templates.** So imported content displays straight away, Caravan creates a plain
+template group (`templates.group`, `site` or the next free name; never an existing group) through
+EE's models, from `starter/`:
+
+| Template | Shows |
+|---|---|
+| `_layout` | The page shell: the Structure nav from the main menu, and the footer menu's snippet |
+| `page` | Structure pages, with the entries of a Structure listing under them |
+| `entry` | Entries of a Structure listing (posts under the blog page) |
+| `index` | Entries at `/{url_title}`, as the site's default group index (only when the site had no default group) |
+| `{prefix}`, `{prefix}_entry` | A channel at `/{prefix}/{url_title}`: its list at `/{prefix}` and each entry, through template routes, so they work with Strict URLs on |
+
+They are a starting point to edit or replace. Caravan keeps a hash of each: re-import updates
+a starter template (and removes ones the plan no longer needs) and undo deletes it only while
+nobody has changed it. An edited template stays, and the report or undo log says so. Menu
+snippets follow the same rule.
+
+**Strict URLs.** EE's Strict URLs setting (on by default) shows "page not found" for an address
+like `/post-name` that is not a template group. When a channel keeps such addresses and is not a
+Structure listing, the plan screen and the report warn before import: list the channel under a
+page in Structure, or turn Strict URLs off (Settings → Template Settings). Caravan never changes
+the setting.
+
+**Dry run.** "Save and dry run" (or `--dry-run`) checks every record and previews what the
+import would do, without writing: comments by status, the Structure tree (home page, top level in
+menu order, hidden pages, listings, addresses that clash with existing Structure pages, the
+template), the starter templates and the menu snippets.
 
 **Page-builder content.** Builders wrap every heading and paragraph in layers of elements only
 their own CSS and JavaScript understand (on a real Elementor page: 80 divs, 425 attributes for
@@ -108,8 +139,7 @@ chosen name is reused (each only once); objects an earlier import created keep t
 planning again is stable. The plan is checked for clashes, and the site too, before anything is
 written.
 
-Every default can be changed in the plan file before importing. Menus other than the main one
-are reported (and in `menus.json`), not created as EE objects.
+Every default can be changed in the plan file before importing.
 
 ## How it works
 

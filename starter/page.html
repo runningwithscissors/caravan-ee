@@ -10,7 +10,7 @@
 {if structure:child_listing:short_name}
 <div class="listing">
 {exp:channel:entries channel="{structure:child_listing:short_name}" dynamic="no" limit="20" paginate="bottom" disable="categories|member_data"}
-<article><h2><a href="{page_url}">{title}</a></h2><p class="meta">{entry_date format="%F %j, %Y"}</p></article>
+<article><h2><a href="{page_uri}">{title}</a></h2><p class="meta">{entry_date format="%F %j, %Y"}</p></article>
 {paginate}<p>{if previous_page}<a href="{auto_path}">Newer</a>{/if} {if next_page}<a href="{auto_path}">Older</a>{/if}</p>{/paginate}
 {/exp:channel:entries}
 </div>

@@ -149,14 +149,15 @@ authors=$(q "SELECT COUNT(*) FROM exp_channel_titles t LEFT JOIN exp_members m O
 # 8. Idempotency -----------------------------------------------------------------------------
 rows() { q "SELECT CONCAT_WS(' ',(SELECT COUNT(*) FROM exp_channel_titles),(SELECT COUNT(*) FROM exp_categories),(SELECT COUNT(*) FROM exp_files),(SELECT COUNT(*) FROM exp_caravan_ids),(SELECT COUNT(*) FROM exp_relationships),(SELECT COUNT(*) FROM exp_fluid_field_data))"; }
 before=$(rows)
-again=$(ee caravan:import $B --plan=$T/plan.json --media-from=$MEDIA | grep -E '^\s+entries ')
+again=$(ee caravan:import $B --plan=$T/plan.json --media-from=$MEDIA | grep -E '^\s+Entries: ')
 after=$(rows)
 x "php $A/tests/acceptance/dump-entries.php > $T/dump-again.json"
 same=$(x php $A/tests/acceptance/checks.php same $T/dump-clean.json $T/dump-again.json)
-[[ "$again" != *created* && "$before" == "$after" && "$same" == identical ]] && r PASS "re-import: 0 created, all updated; row counts and entry data identical" "$(echo $again); rows (titles cats files ids rels fluid): $after; dump $same" || r FAIL "idempotency" "$again | $before → $after | $same"
+[[ "$again" == *updated* && "$again" != *created* && "$before" == "$after" && "$same" == identical ]] && r PASS "re-import: 0 created, all updated; row counts and entry data identical" "$(echo $again); rows (titles cats files ids rels fluid): $after; dump $same" || r FAIL "idempotency" "$again | $before → $after | $same"
 
 v11=$(ee caravan:import $T/v11 --media-from=$MEDIA)
-[[ "$v11" == *"Import finished"* && "$v11" != *"created"* ]] && r PASS "a format 1.1 bundle with an unknown key on every record imports fine" "$(echo "$v11" | grep -E '^\s+entries ' | tr -s ' ')" || r FAIL "1.1 bundle" "$(echo "$v11" | tail -3)"
+v11e=$(echo "$v11" | grep -E '^\s+Entries: ')
+[[ "$v11" == *"Import finished"* && "$v11e" == *updated* && "$v11e" != *created* ]] && r PASS "a format 1.1 bundle with an unknown key on every record imports fine" "$(echo "$v11e" | tr -s ' ')" || r FAIL "1.1 bundle" "$(echo "$v11" | tail -3)"
 
 # 9. Resume ---------------------------------------------------------------------------------
 ee caravan:undo --force >/dev/null
@@ -337,6 +338,62 @@ if diff -q /tmp/caravan-acc-s1 /tmp/caravan-acc-s2 >/dev/null && [[ "$s_after" =
   r PASS "re-import changes nothing in Structure, site_pages or comments; undo restores Structure (nodes, channel roles, site_pages) and removes the comments" "nodes $s_after, roles $schan_after"
 else r FAIL "Structure re-import / undo" "reimport: $(diff /tmp/caravan-acc-s1 /tmp/caravan-acc-s2 | head -3 | tr '\n' ' ') nodes $s_after (want $structure_pristine) roles $schan_after (want $schan_pristine) comments $c_after"; fi
 x rm -rf $TG; q "DELETE t, g FROM exp_templates t JOIN exp_template_groups g USING(group_id) WHERE g.group_name = 'caravan_acceptance'" >/dev/null
+
+# 19. Starter templates, menu snippets, Strict URLs, summaries, dry-run previews (Prompt 5) -----
+# With Strict URLs on (restored afterwards) and no Caravan templates on the site. Pages are
+# fetched logged out, so EE Pro's front-end editing adds nothing.
+strict0=$(q "SELECT value FROM exp_config WHERE site_id = 1 AND \`key\` = 'strict_urls'")
+setstrict() { q "UPDATE exp_config SET value = '$1' WHERE site_id = 1 AND \`key\` = 'strict_urls'" >/dev/null; }
+setstrict y
+routes0=$(q "SELECT COUNT(*) FROM exp_template_routes")
+P19=$T/p19.json
+ee caravan:plan $B --plan=$P19 >/dev/null
+defaults=$(x php $CK plan-get $P19 templates.create structure.template_id menus.snippets)
+G=$(x php $CK plan-get $P19 templates.group)
+x php $CK plan-set $P19 structure.main_menu '{"id":179,"source":"classic","name":"All Pages","why":"acceptance"}' >/dev/null
+x php $CK plan-set $P19 structure.listings '{"post":703}' >/dev/null
+x "cp $P19 $T/p19-root.json"
+x php $CK plan-set $T/p19-root.json structure.listings '{}' >/dev/null
+x php $CK plan-channel-set $T/p19-root.json post url_pattern '"/{url_title}"' >/dev/null
+warn_on=$(ee caravan:import $B --plan=$T/p19-root.json --media-from=$MEDIA --dry-run | grep -c 'Strict URLs on')
+setstrict n
+warn_off=$(ee caravan:import $B --plan=$T/p19-root.json --media-from=$MEDIA --dry-run | grep -c 'Strict URLs on')
+setstrict y
+[[ "$defaults" == "true starter true" && "$warn_on" -ge 1 && "$warn_off" == 0 ]] && r PASS "default plan: starter templates in a new group, Structure pages use them, menu snippets on; the Strict URLs warning appears only while Strict URLs is on and posts keep /{url_title}" "templates.create structure.template_id menus.snippets = $defaults; group $G; warning on/off $warn_on/$warn_off" || r FAIL "starter defaults / Strict URLs warning" "defaults=$defaults warn_on=$warn_on warn_off=$warn_off"
+
+dry=$(ee caravan:import $B --plan=$P19 --media-from=$MEDIA --dry-run)
+[[ "$dry" == *"Comments: 32 open and 3 pending"* && "$dry" == *"Home page:"* && "$dry" == *"Top level, in menu order:"* && "$dry" == *"Posts listed under a Blog page (/blog"* && "$dry" == *"Template: the starter template $G/page"* && "$dry" == *"Template group $G (new"* && "$dry" == *"{caravan_menu_"* && "$dry" != *'{"'* ]] && r PASS "the dry run previews comments, the Structure tree (home, top level, listing, template), the starter templates and menu snippets, in sentences" "$(echo "$dry" | grep -E 'Comments:|Top level|Template group' | tr -s ' ' | tr '\n' ';' | cut -c1-220)" || r FAIL "dry run previews" "$(echo "$dry" | head -30 | tr '\n' ';' | cut -c1-400)"
+
+out=$(ee caravan:import $B --plan=$P19 --media-from=$MEDIA)
+J=$(latest_job)
+fails=""; n=0
+first=""
+for u in $(x php $CK caravan-pages) $(x php $CK route-urls service services); do
+  first=${first:-$u}
+  n=$((n+1)); page=$(curl -sk "$U$u" | tr -d '\n'); code=$(curl -sk -o /dev/null -w '%{http_code}' "$U$u")
+  [[ "$code" == 200 && "$page" == *"<h1>"* && "$page" == *'<header class="site">'*'<nav><ul'* ]] || fails="$fails $u:$code"
+done
+snip=$(q "SELECT snippet_name FROM exp_snippets WHERE snippet_name LIKE 'caravan_menu_%' ORDER BY snippet_name" | tr '\n' ' ')
+footer=$(curl -sk "$U$first" | tr -d '\n' | grep -o '<footer class="site">.*</footer>' | grep -c '<nav> *<ul> *<li><a ')
+[[ "$out" == *"Import finished"* && "$out" == *"Entries: "* && "$out" != *'{"'* && $n -gt 40 && -z "$fails" && -n "$snip" && "$footer" == 1 ]] && r PASS "into a site with no templates: every Structure page, every post (listed under Blog) and every service (template route, Strict URLs on) returns 200 with the main menu; the footer menu snippet is on the page; the CLI summary is sentences" "$n URLs fetched; snippets: $snip" || r FAIL "starter templates render" "n=$n fails=[$(echo $fails | cut -c1-300)] snippets=[$snip] footer=$footer $(echo "$out" | grep -iE 'failed|error' | head -2)"
+
+TPL=$C/system/user/templates/default_site/$G.group
+x "printf '\n<!-- edited -->\n' >> $TPL/page.html"
+curl -sk -o /dev/null "$U/"
+ee caravan:import $B --plan=$P19 --media-from=$MEDIA >/dev/null
+J=$(latest_job); kept=$(x "tail -1 $TPL/page.html"); noted=$(x "grep -c '$G/page was edited after Caravan created it' $C/system/user/cache/caravan/jobs/$J/report.md")
+undo=$(ee caravan:undo --force)
+left=$(q "SELECT GROUP_CONCAT(t.template_name) FROM exp_templates t JOIN exp_template_groups g USING (group_id) WHERE g.group_name = '$G'")
+snip_left=$(q "SELECT COUNT(*) FROM exp_snippets WHERE snippet_name LIKE 'caravan_menu_%'")
+[[ "$kept" == "<!-- edited -->" && "$noted" == 1 && "$left" == page && "$snip_left" == 0 && "$undo" == *"Kept starter template $G/page"* ]] && r PASS "an edited starter template survives re-import (reported) and undo, which removes every other starter template and the snippets and keeps the group" "left in $G: $left; snippets left $snip_left" || r FAIL "edited starter template" "kept=$kept noted=$noted left=$left snippets=$snip_left"
+x rm -rf $TPL; q "DELETE t, g FROM exp_templates t JOIN exp_template_groups g USING (group_id) WHERE g.group_name = '$G'" >/dev/null
+
+ee caravan:import $B --plan=$P19 --media-from=$MEDIA >/dev/null
+ee caravan:undo --force >/dev/null
+g_left=$(q "SELECT COUNT(*) FROM exp_template_groups WHERE group_name = '$G'"); routes_left=$(q "SELECT COUNT(*) FROM exp_template_routes")
+schan_after=$(q "SELECT GROUP_CONCAT(CONCAT(channel_id,':',type,':',template_id) ORDER BY channel_id) FROM exp_structure_channels")
+[[ "$g_left" == 0 && "$routes_left" == "$routes0" && $(x "test -d $TPL && echo yes || echo no") == no && "$schan_after" == "$schan_pristine" ]] && r PASS "undo without edits removes the starter group, its templates, routes, files and the snippets; Structure's channel templates are as before" "roles $schan_after" || r FAIL "starter undo" "groups=$g_left routes=$routes_left (want $routes0) roles=$schan_after (want $schan_pristine)"
+setstrict "$strict0"
 
 # 18. A format 1.0 bundle imports as before ------------------------------------------------------
 B10=system/user/addons/caravan/tests/fixtures/caravan-fixture-1.0.zip

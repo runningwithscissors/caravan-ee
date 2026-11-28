@@ -103,20 +103,25 @@ final class DryRun
         }
         $names = ['o' => 'open', 'p' => 'pending', 'c' => 'closed', 's' => 'spam'];
         $types = (array) ($plan['types'] ?? ['comment', 'pingback', 'trackback']);
+        $n = array_fill_keys(array_values($names), 0);
         $cursor = $this->bundle->cursor('comments.ndjson');
         while (($c = $cursor->next()) !== null) {
             $status = $plan['statuses'][$c['status'] ?? ''] ?? null;
             if ($status === null) {
-                $this->report->count('comments', "skipped ({$c['status']})");
+                $key = "skipped ({$c['status']})";
             } elseif (! in_array($c['type'] ?? 'comment', $types, true)) {
-                $this->report->count('comments', "skipped ({$c['type']})");
+                $key = "skipped ({$c['type']})";
             } elseif (! isset($this->ids['entry'][(string) $c['post']])) {
-                $this->report->count('comments', 'skipped (entry not imported)');
+                $key = 'skipped (entry not imported)';
             } else {
-                $this->report->count('comments', $names[$status] ?? $status);
+                $key = $names[$status] ?? $status;
             }
+            $n[$key] = ($n[$key] ?? 0) + 1;
         }
         $cursor->close();
+        foreach (array_filter($n) as $key => $count) { // open, pending… first, then the skips
+            $this->report->count('comments', $key, $count);
+        }
     }
 
     /** Structure tree, starter templates and menu snippets, as the import would make them. */

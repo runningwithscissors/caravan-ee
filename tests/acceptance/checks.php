@@ -23,6 +23,10 @@
  *   php checks.php plan-members <plan.json> <strategy>
  *   php checks.php same <a> <b>
  *   php checks.php table-exists <table>
+ *   php checks.php plan-get <plan.json> <dotted.key>…        values, space-separated (JSON for non-scalars)
+ *   php checks.php plan-channel-set <plan.json> <post_type> <key> <json value>
+ *   php checks.php caravan-pages                          Structure URI of every open entry Caravan imported
+ *   php checks.php route-urls <channel> <prefix>          /<prefix>/<url_title> of the channel's open entries
  */
 
 [$cmd, $a, $b] = array_pad(array_slice($argv, 1), 3, null);
@@ -391,6 +395,52 @@ switch ($cmd) {
 
     case 'same':
         echo (is_file($a) && is_file($b) && md5_file($a) === md5_file($b)) ? "identical\n" : "different\n";
+        break;
+
+    case 'plan-get':
+        $p = json_decode(file_get_contents($a), true);
+        $out = [];
+        foreach (array_slice($argv, 3) as $key) {
+            $v = $p;
+            foreach (explode('.', $key) as $k) {
+                $v = is_array($v) ? ($v[$k] ?? null) : null;
+            }
+            $out[] = is_scalar($v) ? var_export($v, true) : json_encode($v);
+        }
+        echo str_replace("'", '', implode(' ', $out)), "\n";
+        break;
+
+    case 'plan-channel-set': // <plan.json> <post_type> <key> <json value>
+        $p = json_decode(file_get_contents($a), true);
+        foreach ($p['channels'] as &$c) {
+            if ($c['post_type'] === $b) {
+                $c[$argv[4]] = json_decode($argv[5], true);
+            }
+        }
+        unset($c);
+        file_put_contents($a, json_encode($p, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        echo "ok\n";
+        break;
+
+    case 'caravan-pages':
+        $m = $db();
+        $pages = unserialize(base64_decode((string) $m->query('SELECT site_pages FROM exp_sites WHERE site_id = 1')->fetch_row()[0]));
+        $ids = array_column($m->query("SELECT t.entry_id FROM exp_channel_titles t JOIN exp_caravan_ids i ON i.ee_id = t.entry_id AND i.kind = 'entry' WHERE t.status = 'open' AND t.entry_date <= UNIX_TIMESTAMP()")->fetch_all(), 0); // EE hides future entries
+        foreach ($ids as $id) {
+            if (isset($pages[1]['uris'][$id])) {
+                echo $pages[1]['uris'][$id], "\n";
+            }
+        }
+        break;
+
+    case 'route-urls':
+        $m = $db();
+        $st = $m->prepare("SELECT t.url_title FROM exp_channel_titles t JOIN exp_channels c USING (channel_id) WHERE c.channel_name = ? AND t.status = 'open' AND t.entry_date <= UNIX_TIMESTAMP()");
+        $st->bind_param('s', $a);
+        $st->execute();
+        foreach ($st->get_result()->fetch_all() as $r) {
+            echo '/', $b, '/', $r[0], "\n";
+        }
         break;
 
     case 'table-exists':
