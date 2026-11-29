@@ -41,6 +41,20 @@
         });
     }
 
+    // ---------------------------------------------------------------- new import
+    // Upload or server path: only the chosen one's input is enabled (and sent).
+    var startForm = document.querySelector('.caravan .cv-start-form');
+    if (startForm) {
+        var sync = function () {
+            Array.prototype.forEach.call(startForm.querySelectorAll('.cv-option-group'), function (g) {
+                var radio = g.querySelector('input[type=radio]');
+                var input = g.querySelector('.cv-option-input');
+                if (radio && input) { input.disabled = !radio.checked; }
+            });
+        };
+        Array.prototype.forEach.call(startForm.querySelectorAll('input[name=source]'), function (r) { r.addEventListener('change', sync); });
+    }
+
     // ---------------------------------------------------------------- shared
     var ICONS = {done: 'fa-check-circle', current: 'fa-arrow-circle-right', failed: 'fa-times-circle', pending: 'fa-circle'};
     var fmt = function (n) { return Number(n).toLocaleString(); };

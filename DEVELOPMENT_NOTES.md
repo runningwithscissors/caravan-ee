@@ -187,3 +187,17 @@ verification; results recorded under "Browser checks" below.
 - Dark theme (body[data-theme=dark]) on Run: colours follow EE.
 - Not checked: the in-progress counts on a long run (the landscaping bundle finishes in a few
   seconds); the locked state in the browser.
+
+### Phase 5 (2026-11-29, Chrome, 1316px wide)
+- Imports: source as its host in monospace (full URL on hover), phase column uses
+  `Summary::phaseLabel`, counts formatted. Pagination and the badge were done in phase 2.
+- New import: each input sits indented under its own radio button and the one not chosen is
+  disabled (the route never loaded caravan.js before: it does now). Submitted with a server
+  path and the media folder: bundle verified, plan drafted, Review plan opened.
+- Report: contents list from the report's `##` sections (only when there are 4 or more), sticky
+  beside the text when the panel is wide (container query on a wrapper: a container can't style
+  itself), stacked above it when narrow. Wide tables scroll inside the report.
+- Redirects: old and new paths in monospace, source as its host, bulk delete through EE's own
+  bulk-action bar and `modal_confirm_delete` dialog listing the selected paths. Checked with 26
+  real rows (landscaping re-imported with redirects on): selected 2, Delete, Submit → "Are You
+  Sure?" with both paths → Confirm and Delete → "2 redirects deleted." (was "redirect(s)").

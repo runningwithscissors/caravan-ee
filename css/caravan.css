@@ -139,6 +139,23 @@
 .caravan .cv-option-group legend { font-weight: 600; margin-bottom: var(--cv-space-2); padding: 0; }
 .caravan .cv-option-group .checkbox-label + .checkbox-label { margin-top: var(--cv-space-2); }
 
+/* New import: each input sits under its own radio button; the one not chosen is disabled. */
+.caravan .cv-option-group + .cv-option-group { margin-top: var(--cv-space-4); }
+.caravan .cv-option-input { display: block; margin: var(--cv-space-2) 0 0 26px; max-width: calc(100% - 26px); }
+.caravan .cv-option-input:disabled { opacity: 0.5; }
+
+/* Report: contents beside the text when wide (container query, like the plan). */
+.caravan .cv-report-wrap { container-type: inline-size; }
+.caravan .cv-report-layout.has-toc { display: grid; gap: var(--cv-space-5); }
+.caravan .cv-report-toc a { display: block; padding: 2px var(--cv-space-2); border-radius: 4px; color: var(--cv-text); text-decoration: none; font-size: 13px; }
+.caravan .cv-report-toc a:hover { background: var(--cv-surface); }
+@container (min-width: 900px) {
+    .caravan .cv-report-layout.has-toc { grid-template-columns: 200px minmax(0, 1fr); align-items: start; }
+    .caravan .cv-report-toc { position: sticky; top: var(--cv-space-4); }
+}
+.caravan .cv-report { min-width: 0; overflow-x: auto; }
+.caravan .cv-report h2 { scroll-margin-top: var(--cv-space-4); }
+
 /* Run: one line per phase (icon + label + state text for screen readers), two columns when wide. */
 .caravan .cv-run-live { margin-bottom: var(--cv-space-2); font-weight: 600; }
 .caravan .cv-run-live:empty { display: none; }

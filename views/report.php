@@ -9,8 +9,17 @@
                 <?php foreach ($files as $name => $url) : ?><a class="button button--default button--small cv-mono" href="<?= $e($url) ?>"><?= $e($name) ?></a><?php endforeach; ?>
             </div>
         <?php endif; ?>
-        <div class="typography cv-report">
-            <?= $html !== '' ? $html : '<p>' . lang('caravan_no_report') . '</p>' ?>
-        </div>
+        <div class="cv-report-wrap"><div class="cv-report-layout<?= $toc ? ' has-toc' : '' ?>">
+            <?php if ($toc) : ?>
+                <nav class="cv-report-toc" aria-label="<?= $e(lang('caravan_report_contents')) ?>">
+                    <ol class="cv-list">
+                        <?php foreach ($toc as $id => $title) : ?><li><a href="#<?= $e($id) ?>"><?= $e($title) ?></a></li><?php endforeach; ?>
+                    </ol>
+                </nav>
+            <?php endif; ?>
+            <div class="typography cv-report">
+                <?= $html !== '' ? $html : '<p>' . lang('caravan_no_report') . '</p>' ?>
+            </div>
+        </div></div>
     </div>
 </div>

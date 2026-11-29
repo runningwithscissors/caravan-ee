@@ -20,11 +20,21 @@
             <?php $this->embed('ee:_shared/table', $table); ?>
             <?= $pagination ?>
             <?php if ($total) : ?>
-                <div class="form-btns">
-                    <select name="bulk_action" aria-label="<?= $e(lang('caravan_with_selected')) ?>"><option value=""><?= lang('caravan_with_selected') ?></option><option value="remove"><?= lang('caravan_delete') ?></option></select>
-                    <button class="button button--default button--small" type="submit"><?= lang('caravan_apply') ?></button>
-                </div>
+                <?php $this->embed('ee:_shared/form/bulk-action-bar', [
+                    'options' => [
+                        ['value' => '', 'text' => '-- ' . lang('caravan_with_selected') . ' --'],
+                        ['value' => 'remove', 'text' => lang('caravan_delete'), 'attrs' => ' data-confirm-trigger="selected" rel="modal-confirm-delete"'],
+                    ],
+                    'modal' => true,
+                ]); ?>
             <?php endif; ?>
         </form>
     </div>
 </div>
+<?php
+// EE's own delete confirmation: lists the selected redirects (each row's data-confirm) before anything is removed.
+ee('CP/Modal')->addModal('delete', $this->make('ee:_shared/modal_confirm_delete')->render([
+    'name'     => 'modal-confirm-delete',
+    'form_url' => $action,
+    'hidden'   => ['bulk_action' => 'remove'],
+]));

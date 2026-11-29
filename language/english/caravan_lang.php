@@ -8,6 +8,7 @@ $lang = [
     'caravan_nav_imports'   => 'Imports',
     'caravan_nav_new'       => 'New import',
     'caravan_nav_redirects' => 'Redirects',
+    'caravan_redirect'      => 'Redirect',
     'caravan_nav_undo'      => 'Undo an import',
 
     // Workflow steps and job context
@@ -205,6 +206,7 @@ $lang = [
     'caravan_phase_pending'    => 'not started',
     'caravan_phase_failed'     => 'failed',
     'caravan_run_summary'      => 'Summary',
+    'caravan_report_contents'  => 'Report contents',
     'caravan_view_report'      => 'View report',
     'caravan_locked_elsewhere' => 'Another import or undo is running (another window, or the command line). Waiting…',
     'caravan_network_error'    => 'The request failed. Check your connection, then press Resume.',
@@ -221,8 +223,8 @@ $lang = [
     'caravan_search'           => 'Search',
     'caravan_with_selected'    => 'With selected…',
     'caravan_delete'           => 'Delete',
-    'caravan_apply'            => 'Apply',
-    'caravan_redirects_deleted'=> '%d redirect(s) deleted.',
+    'caravan_redirects_deleted'=> '%d redirects deleted.',
+    'caravan_redirect_deleted' => '1 redirect deleted.',
 
     // Undo
     'caravan_choose_source'    => 'Choose the source site:',

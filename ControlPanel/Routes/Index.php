@@ -50,9 +50,9 @@ class Index extends Page
             $data[] = [
                 ee()->localize->human_time((int) $row['created_at']),
                 $by ? ($members[$by] ?? '#' . $by) : lang('caravan_cli'),
-                '<code>' . $e($row['source_site']) . '</code>',
+                '<span class="cv-mono" title="' . $e($row['source_site']) . '">' . $e(parse_url((string) $row['source_site'], PHP_URL_HOST) ?: $row['source_site']) . '</span>',
                 ee('View')->make('caravan:_partials/badge')->render(['status' => $status]),
-                $status === 'finished' ? '—' : Summary::label($job->currentPhase()) . (! empty($job->state()['done']) ? ' (' . (int) $job->state()['done'] . ')' : ''),
+                $status === 'finished' ? '—' : Summary::phaseLabel($job->currentPhase()) . (! empty($job->state()['done']) ? ' (' . number_format((int) $job->state()['done']) . ')' : ''),
                 $this->actions($job, $status),
             ];
         }

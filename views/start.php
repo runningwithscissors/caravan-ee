@@ -6,7 +6,7 @@
     ]); ?>
     <form class="settings" method="post" action="<?= $action ?>" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= CSRF_TOKEN ?>">
-        <div class="panel-body">
+        <div class="panel-body cv-start-form">
             <?php $this->embed('caravan:_partials/steps', ['current' => 'bundle', 'job' => null]); ?>
             <?= ee('CP/Alert')->get('caravan') ?>
 
@@ -19,11 +19,11 @@
                     <div class="field-control">
                         <div class="cv-option-group">
                             <label class="checkbox-label"><input type="radio" name="source" value="upload" <?= $values['source'] !== 'path' ? 'checked' : '' ?>><div class="checkbox-label__text"><?= lang('caravan_upload') ?></div></label>
-                            <input type="file" name="bundle_file" accept=".zip" aria-label="<?= $e(lang('caravan_upload')) ?>">
+                            <input type="file" class="cv-option-input" name="bundle_file" accept=".zip" aria-label="<?= $e(lang('caravan_upload')) ?>" <?= $values['source'] === 'path' ? 'disabled' : '' ?>>
                         </div>
                         <div class="cv-option-group">
                             <label class="checkbox-label"><input type="radio" name="source" value="path" <?= $values['source'] === 'path' ? 'checked' : '' ?>><div class="checkbox-label__text"><?= lang('caravan_server_path') ?></div></label>
-                            <input type="text" class="cv-mono" name="bundle_path" value="<?= $e($values['bundle_path']) ?>" placeholder="/var/www/html/import/caravan-site.zip" aria-label="<?= $e(lang('caravan_server_path')) ?>">
+                            <input type="text" class="cv-mono cv-option-input" name="bundle_path" value="<?= $e($values['bundle_path']) ?>" placeholder="/var/www/html/import/caravan-site.zip" aria-label="<?= $e(lang('caravan_server_path')) ?>" <?= $values['source'] !== 'path' ? 'disabled' : '' ?>>
                         </div>
                     </div>
                 </fieldset>

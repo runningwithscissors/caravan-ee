@@ -23,6 +23,7 @@ class Start extends Page
     public function process($id = false)
     {
         $this->boot(lang('caravan_nav_new'));
+        ee()->cp->load_package_js('caravan');
         $this->addBreadcrumb('start', lang('caravan_nav_new'));
 
         $values = ['source' => 'upload', 'bundle_path' => '', 'media_path' => ''];
