@@ -14,6 +14,33 @@
             .then(function (r) { return r.json(); });
     }
 
+    // ---------------------------------------------------------------- plan: section list
+    // Links scroll to their section (native anchors, so they work without this script);
+    // the section in view is marked as current.
+    var nav = document.querySelector('.caravan .cv-plan__nav');
+    if (nav && 'IntersectionObserver' in window) {
+        var links = {};
+        Array.prototype.forEach.call(nav.querySelectorAll('a[data-section]'), function (a) {
+            links['cv-' + a.getAttribute('data-section')] = a;
+        });
+        var mark = function (id) {
+            Object.keys(links).forEach(function (k) {
+                links[k].classList.toggle('is-current', k === id);
+                if (k === id) { links[k].setAttribute('aria-current', 'true'); } else { links[k].removeAttribute('aria-current'); }
+            });
+        };
+        var visible = {};
+        var observer = new IntersectionObserver(function (entries) {
+            entries.forEach(function (en) { visible[en.target.id] = en.isIntersecting; });
+            var first = Object.keys(links).filter(function (id) { return visible[id]; })[0];
+            if (first) { mark(first); }
+        }, {rootMargin: '0px 0px -60% 0px'});
+        Object.keys(links).forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el) { observer.observe(el); }
+        });
+    }
+
     // ---------------------------------------------------------------- import run
     var run = document.querySelector('.caravan-run');
     if (run) {

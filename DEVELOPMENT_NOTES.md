@@ -144,3 +144,20 @@ verification; results recorded under "Browser checks" below.
   redirects list with rows (this site has none at the moment). Those screens change in phases 3–5
   and are checked there.
 
+
+### Phase 3 (2026-11-29, Chrome, 1351px wide, landscaping bundle, three new planned jobs)
+- Plan workspace: section list on the left with counts (Warnings 1, Channels 3 of 8, Fields 24…),
+  scroll-spy marks the current section, sticky bottom bar (Save plan · Save and dry run · Save
+  and run). Summary lines, then "Not checked yet"; after Save and dry run the dry-run block shows
+  in Summary and the Structure / Templates / Menu snippets previews show in their own sections.
+- Re-import guard: the landscaping site was imported before, so the first warning reads
+  "Re-importing from landscaping-test.ddev.site: updates 46 entries, 23 fields, 22 categories,
+  24 files already imported…", and Save and run opens the EE dialog (checked: opens, Cancel
+  closes it; not confirmed, so no import was run).
+- "Exists in EE" marks page/post/project channels and existing fields.
+- **Save with no changes leaves the plan JSON identical** — after one fix: `PlanForm::applyField`
+  wrote `"import": true` into every field on every save (pre-existing). It now writes the key
+  only when it changes something (`Plan::imports()` treats a missing key as true). Checked on a
+  fresh job: download → Save plan → download, byte-identical (32,940 bytes).
+- Not yet checked: the narrow layout (section list above the content) below the 960px container
+  width, and the Strict URLs warning (this plan lists posts under Structure, so it doesn't apply).

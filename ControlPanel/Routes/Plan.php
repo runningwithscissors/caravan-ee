@@ -23,6 +23,7 @@ class Plan extends Page
         $this->boot(lang('caravan_review_plan'));
         $job = $this->job($id);
         $this->addBreadcrumb('plan/' . $job->id(), lang('caravan_review_plan'));
+        ee()->cp->load_package_js('caravan');
         [$bundle, $plan] = JobRunner::open($job);
         $planned = ($job->state()['status'] ?? '') === 'planned';
         $dry = null;
@@ -55,6 +56,10 @@ class Plan extends Page
                 }
                 $job->replacePlan($new);
                 $plan = $new;
+                if ($action === 'save_run') {
+                    // Saved through the same path as "Save plan"; the run screen takes over.
+                    ee()->functions->redirect($this->link('run/' . $job->id()));
+                }
                 if ($action === 'dry_run') {
                     $dry = (new DryRun($bundle, $plan, $job->options()['media_from'] ?? null))->run();
                     $this->alert('success', lang('caravan_dry_run_done'));
@@ -119,7 +124,22 @@ class Plan extends Page
             $templates[(int) $t['template_id']] = $t['group_name'] . '/' . $t['template_name'];
         }
 
+        // A source imported before: what re-importing would update (identity map, read-only).
+        $reimport = [];
+        foreach (ee()->db->select('kind, COUNT(*) AS n')->where('source_site', $bundle->sourceSite())->group_by('kind')->get(CARAVAN_TABLE_PREFIX . 'ids')->result_array() as $r) {
+            $reimport[$r['kind']] = (int) $r['n'];
+        }
+
+        // Rows that map onto something already in EE (by short name).
+        $existingChannels = array_flip(ee('Model')->get('Channel')->filter('site_id', ee()->config->item('site_id'))->all()->pluck('channel_name'));
+        $existingFields = array_flip(ee('Model')->get('ChannelField')->all()->pluck('field_name'));
+
         $this->setBody('plan', [
+            'reimport'     => self::reimportLine($reimport, (string) parse_url($bundle->sourceSite(), PHP_URL_HOST)),
+            'summary'      => self::summary($data, PlanForm::fieldRows($plan)),
+            'existingChannels' => $existingChannels,
+            'existingFields'   => $existingFields,
+            'dryAt'        => $dry ? ee()->localize->human_time() : null,
             'menus'        => $menus,
             'pages'        => $pages,
             'templates'    => $templates,
@@ -139,11 +159,52 @@ class Plan extends Page
             'metacraft'    => MetaCraft::installed(),
             'dry'          => $dry,
             'action'       => $this->link('plan/' . $job->id()),
-            'runUrl'       => $this->link('run/' . $job->id()),
             'downloadUrl'  => $this->link('download/' . $job->id(), ['file' => 'plan.json']),
             'mediaFrom'    => $job->options()['media_from'] ?? null,
         ]);
 
         return $this;
+    }
+
+    /** What the plan will do, as short lines (before any dry run). */
+    private static function summary(array $plan, array $fieldRows): array
+    {
+        $channels = array_filter($plan['channels'], fn ($c) => ! empty($c['import']));
+        $entries = array_sum(array_map(fn ($c) => (int) ($c['entries'] ?? 0), $channels));
+        $fields = count(array_filter($fieldRows, fn ($r) => ! empty($r['spec']['type']) && ($r['spec']['import'] ?? true) !== false));
+        $lines = [sprintf(lang('caravan_sum_channels'), count($channels), $entries, $fields)];
+
+        $st = $plan['structure'] ?? null;
+        if ($st && ! empty($st['enabled'])) {
+            $lines[] = lang('caravan_sum_structure') . (! empty($st['hide_unlisted']) ? ' ' . lang('caravan_sum_structure_hidden') : '');
+        }
+        if (! empty($plan['templates']['create'])) {
+            $lines[] = sprintf(lang('caravan_sum_templates'), $plan['templates']['group'] ?? 'site');
+        }
+        if (! empty($plan['menus']['snippets'])) {
+            $lines[] = lang('caravan_sum_snippets');
+        }
+        if (! empty($plan['comments']['import'])) {
+            $lines[] = sprintf(lang('caravan_sum_comments'), (int) ($plan['comments']['entries'] ?? 0));
+        }
+        if (! empty($plan['seo']['enabled'])) {
+            $lines[] = lang('caravan_sum_seo');
+        }
+        $lines[] = lang(! empty($plan['redirects']['enabled']) ? 'caravan_sum_redirects_on' : 'caravan_sum_redirects_off');
+
+        return $lines;
+    }
+
+    /** "Re-importing from host: updates 46 entries, 23 fields… already imported." or null. */
+    private static function reimportLine(array $counts, string $host): ?string
+    {
+        $parts = [];
+        foreach (['entry' => 'entries', 'field' => 'fields', 'ee_channel' => 'channels', 'term' => 'categories', 'media' => 'files'] as $kind => $label) {
+            if (! empty($counts[$kind])) {
+                $parts[] = number_format($counts[$kind]) . ' ' . lang('caravan_kind_' . $label);
+            }
+        }
+
+        return $parts ? sprintf(lang('caravan_reimport'), $host, implode(', ', $parts)) : null;
     }
 }

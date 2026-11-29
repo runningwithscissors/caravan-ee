@@ -196,7 +196,12 @@ final class PlanForm
         if (! is_array($in) || empty($spec['type'])) {
             return;
         }
-        $spec['import'] = ! empty($in['import']);
+        // A field imports unless the plan says otherwise (Plan::imports): only write the
+        // key when it changes something, so saving an untouched plan leaves its JSON identical.
+        $import = ! empty($in['import']);
+        if (! $import || array_key_exists('import', $spec)) {
+            $spec['import'] = $import;
+        }
         $spec['name'] = self::shortName($in['name'] ?? $spec['name']);
         $label = trim((string) ($in['label'] ?? ''));
         if ($label !== '') {

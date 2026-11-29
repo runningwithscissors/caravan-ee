@@ -49,7 +49,8 @@
 .caravan :focus-visible { outline: 2px solid var(--cv-focus); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- layout */
-.caravan .cv-section + .cv-section { margin-top: var(--cv-space-5); padding-top: var(--cv-space-5); border-top: 1px solid var(--cv-border); }
+.caravan .cv-section + .cv-section,
+.caravan form + .cv-section { margin-top: var(--cv-space-5); padding-top: var(--cv-space-5); border-top: 1px solid var(--cv-border); }
 .caravan .cv-stack > * + * { margin-top: var(--cv-space-4); }
 .caravan .cv-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cv-space-2); }
 .caravan .cv-row > input[type=text] { flex: 1 1 24ch; width: auto; }
@@ -96,11 +97,50 @@
 .caravan .field-control input[type=text] { display: block; max-width: 60ch; }
 .caravan .checkbox-label { line-height: 1.5; }
 .caravan .cv-option-group + .cv-option-group { margin-top: var(--cv-space-4); }
-.caravan .cv-option-group > b { display: block; margin-bottom: var(--cv-space-2); }
 
 /* Lists of paths or short facts. */
 .caravan .cv-list { margin: 0; padding: 0; list-style: none; }
 .caravan .cv-list > li + li { margin-top: var(--cv-space-1); }
+
+/* Review plan: section list + content. A container query, not a viewport breakpoint: EE's own
+   nav and the add-on sidebar already take width. Below the threshold the list sits above. */
+.caravan .cv-plan { container-type: inline-size; }
+.caravan .cv-plan__nav ol { display: flex; flex-wrap: wrap; gap: var(--cv-space-1) var(--cv-space-2); }
+.caravan .cv-plan__nav ol > li + li { margin-top: 0; }
+.caravan .cv-plan__nav a { display: flex; justify-content: space-between; gap: var(--cv-space-2); padding: var(--cv-space-1) var(--cv-space-2); border-radius: 4px; color: var(--cv-text); text-decoration: none; font-size: 13px; }
+.caravan .cv-plan__nav a:hover { background: var(--cv-surface); }
+.caravan .cv-plan__nav a.is-current { background: var(--cv-updated-bg); color: var(--cv-updated); }
+.caravan .cv-plan__count { color: var(--cv-text-muted); font-variant-numeric: tabular-nums; }
+.caravan .cv-plan__count.is-warning { color: var(--cv-warning); font-weight: 600; }
+.caravan .cv-plan__main { min-width: 0; }
+.caravan .cv-plan__main .cv-section { scroll-margin-top: var(--cv-space-4); }
+.caravan .cv-plan__layout { display: grid; gap: var(--cv-space-5); }
+@container (min-width: 960px) {
+    .caravan .cv-plan__layout { grid-template-columns: 220px minmax(0, 1fr); align-items: start; }
+    .caravan .cv-plan__nav { position: sticky; top: var(--cv-space-4); }
+    .caravan .cv-plan__nav ol { display: block; }
+    .caravan .cv-plan__nav ol > li + li { margin-top: 2px; }
+}
+.caravan .cv-summary > li { padding-left: var(--cv-space-4); position: relative; }
+.caravan .cv-summary > li::before { content: "–"; position: absolute; left: 0; color: var(--cv-text-muted); }
+.caravan .cv-dry { margin-top: var(--cv-space-4); padding: var(--cv-space-3) var(--cv-space-4); border-left: 2px solid var(--cv-updated); background: var(--cv-surface); }
+.caravan .cv-dry b { display: block; margin-bottom: var(--cv-space-1); }
+.caravan .cv-table-scroll { overflow-x: auto; }
+.caravan .cv-table-narrow { width: auto; min-width: 24rem; }
+.caravan td.cv-num,
+.caravan th.cv-num { text-align: right; font-variant-numeric: tabular-nums; }
+.caravan tr.is-skipped td { color: var(--cv-text-muted); }
+.caravan td input[type=text] { width: 100%; min-width: 10ch; }
+.caravan .cv-cell-note { margin-top: var(--cv-space-1); }
+.caravan .cv-fields { display: flex; flex-wrap: wrap; gap: var(--cv-space-4) var(--cv-space-5); }
+.caravan .cv-field { display: flex; flex-direction: column; gap: var(--cv-space-2); max-width: 48ch; font-weight: normal; }
+.caravan .cv-field > span:first-child { font-weight: 600; }
+.caravan .cv-option-group { border: 0; padding: 0; }
+.caravan .cv-option-group legend { font-weight: 600; margin-bottom: var(--cv-space-2); padding: 0; }
+.caravan .cv-option-group .checkbox-label + .checkbox-label { margin-top: var(--cv-space-2); }
+
+/* Action bar: sticky at the bottom of EE's scrolling main area. */
+.caravan .cv-actionbar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--cv-space-2); margin-top: var(--cv-space-5); padding: var(--cv-space-3) 0; border-top: 1px solid var(--cv-border); background: var(--ee-panel-bg); }
 
 /* ---------------------------------------------------------------- states */
 .caravan [hidden] { display: none !important; }
