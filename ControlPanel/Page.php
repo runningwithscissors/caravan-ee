@@ -14,6 +14,15 @@ abstract class Page extends AbstractRoute
 {
     protected $addon_name = 'caravan';
 
+    /** Job status → [badge tone, Font Awesome icon] (views/_partials/badge.php, and the run screen's script). */
+    public const BADGES = [
+        'planned'  => ['neutral', 'fa-clipboard-list'],
+        'running'  => ['updated', 'fa-sync'],
+        'paused'   => ['warning', 'fa-pause-circle'],
+        'failed'   => ['removed', 'fa-exclamation-circle'],
+        'finished' => ['created', 'fa-check-circle'],
+    ];
+
     protected function boot(string $heading): void
     {
         ee()->lang->loadfile('caravan');

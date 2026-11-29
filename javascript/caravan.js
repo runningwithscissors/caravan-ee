@@ -41,63 +41,105 @@
         });
     }
 
+    // ---------------------------------------------------------------- shared
+    var ICONS = {done: 'fa-check-circle', current: 'fa-arrow-circle-right', failed: 'fa-times-circle', pending: 'fa-circle'};
+    var fmt = function (n) { return Number(n).toLocaleString(); };
+
     // ---------------------------------------------------------------- import run
     var run = document.querySelector('.caravan-run');
     if (run) {
         var s = JSON.parse(run.getAttribute('data-strings'));
-        var live = run.querySelector('.caravan-live');
-        var counts = run.querySelector('.caravan-counts');
+        var live = run.querySelector('.cv-run-live');
         var bar = run.querySelector('.progress-bar .progress');
         var start = run.querySelector('.caravan-start');
         var report = run.querySelector('.caravan-report');
+        var failedBox = run.querySelector('.cv-run-failed');
+        var failedText = run.querySelector('.cv-run-failed__text');
+        var lockedBox = run.querySelector('.cv-run-locked');
+        var summaryBox = run.querySelector('.cv-run-summary');
+        var summaryList = summaryBox.querySelector('ul');
         var busy = false;
+        var badge = run.querySelector('.cv-steps .cv-badge, .cv-badge');
+        var hint = run.querySelector('.cv-header__context');
+
+        // The job's status badge follows the run (icon + text, as the server renders it).
+        var setBadge = function (status) {
+            var b = s.badges && s.badges[status];
+            if (!badge || !b) { return; }
+            badge.className = 'cv-badge cv-badge--' + b[0];
+            badge.innerHTML = '';
+            var icon = document.createElement('i');
+            icon.className = 'fal ' + b[1] + ' fa-fw';
+            icon.setAttribute('aria-hidden', 'true');
+            badge.appendChild(icon);
+            badge.appendChild(document.createTextNode(b[2]));
+        };
+
+        var setStep = function (li, state, count) {
+            li.className = 'cv-run-steps__step is-' + state;
+            li.querySelector('i').className = 'fal ' + ICONS[state];
+            li.querySelector('.cv-run-steps__state').textContent = s['st_' + state];
+            li.querySelector('.cv-run-steps__count').textContent = count || '';
+        };
 
         var paint = function (d) {
-            var items = run.querySelectorAll('.caravan-phases li');
+            var items = run.querySelectorAll('.cv-run-steps__step');
+            var finished = d.status === 'finished';
+            var count = d.done ? (d.total ? fmt(d.done) + ' ' + s.of + ' ' + fmt(d.total) : fmt(d.done)) : '';
             for (var i = 0; i < items.length; i++) {
-                items[i].className = i < d.phase_index ? 'done' : (i === d.phase_index ? 'current' : '');
-                items[i].textContent = items[i].getAttribute('data-phase') + (i < d.phase_index || d.status === 'finished' ? ' ✓' : '');
+                var state = finished || i < d.phase_index ? 'done' : (i === d.phase_index ? (d.status === 'failed' ? 'failed' : 'current') : 'pending');
+                setStep(items[i], state, state === 'current' ? count : '');
             }
-            var total = d.phases.length || 1;
-            bar.style.width = Math.round(100 * (d.status === 'finished' ? total : d.phase_index) / total) + '%';
-            counts.textContent = (d.summary || []).join('\n');
+            var total = items.length || 1;
+            var within = !finished && d.total ? Math.min(1, d.done / d.total) : 0;
+            bar.style.width = Math.round(100 * (finished ? total : d.phase_index + within) / total) + '%';
+            summaryList.textContent = '';
+            (d.summary || []).forEach(function (line) {
+                var li = document.createElement('li');
+                li.textContent = line;
+                summaryList.appendChild(li);
+            });
+            summaryBox.hidden = !(d.summary || []).length;
+            var current = items[d.phase_index];
+            return current ? current.querySelector('.cv-run-steps__label').textContent : '';
+        };
+
+        var stop = function (message) {
+            live.textContent = message;
+            busy = false;
+            start.disabled = false;
         };
 
         var step = function () {
             post(run.getAttribute('data-slice-url'), run.getAttribute('data-csrf'), {}).then(function (d) {
                 if (!d.status) { d = {status: 'error', message: d.error || s.network}; } // EE's own refusals (expired form)
+                lockedBox.hidden = d.status !== 'locked';
                 if (d.status === 'locked') {
-                    live.textContent = s.locked;
                     setTimeout(step, 5000);
                     return;
                 }
-                if (d.status === 'error') {
-                    live.textContent = d.message || s.network;
-                    busy = false;
-                    start.disabled = false;
-                    return;
-                }
-                paint(d);
+                if (d.status === 'error') { stop(d.message || s.network); return; }
+                var label = paint(d);
+                setBadge(d.status);
+                if (d.status === 'finished' && hint) { hint.hidden = true; }
                 if (d.status === 'finished') {
                     live.textContent = s.finished;
                     start.hidden = true;
                     report.hidden = false;
                     busy = false;
+                    report.focus();
                     return;
                 }
                 if (d.status === 'failed') {
-                    live.textContent = s.failed + ' ' + (d.error || '');
-                    busy = false;
-                    start.disabled = false;
+                    failedText.textContent = s.failed_in.replace('%s', label) + ' ' + (d.error || '');
+                    failedBox.hidden = false;
+                    start.textContent = s.resume;
+                    stop(s.failed);
                     return;
                 }
-                live.textContent = s.running + ' ' + d.phase + (d.done ? ' (' + d.done + ')' : '');
+                live.textContent = s.running + ' ' + label + (d.done ? ' (' + (d.total ? fmt(d.done) + ' ' + s.of + ' ' + fmt(d.total) : fmt(d.done)) + ')' : '');
                 step();
-            }).catch(function () {
-                live.textContent = s.network;
-                busy = false;
-                start.disabled = false;
-            });
+            }).catch(function () { stop(s.network); });
         };
 
         if (start) {
@@ -105,6 +147,8 @@
                 if (busy) { return; }
                 busy = true;
                 start.disabled = true;
+                failedBox.hidden = true;
+                setBadge('running');
                 live.textContent = s.running;
                 step();
             });
@@ -115,31 +159,53 @@
     var undo = document.querySelector('.caravan-undo');
     if (undo && undo.querySelector('.caravan-undo-start')) {
         var us = JSON.parse(undo.getAttribute('data-strings'));
-        var ulive = undo.querySelector('.caravan-live');
+        var ulive = undo.querySelector('.cv-run-live');
         var ulog = undo.querySelector('.caravan-log');
+        var udetails = undo.querySelector('.cv-undo-details');
+        var ukept = undo.querySelector('.cv-undo-kept');
+        var ulocked = undo.querySelector('.cv-run-locked');
         var button = undo.querySelector('.caravan-undo-start');
         var input = undo.querySelector('#caravan-confirm');
+        var host = (new URL(undo.getAttribute('data-source'))).host.toLowerCase();
+        var matches = function () { return input.value.trim().toLowerCase() === host; };
+
+        // The button unlocks only when the host is typed exactly (the server checks it again on every slice).
+        input.addEventListener('input', function () { button.disabled = !matches(); });
 
         var ustep = function () {
             post(undo.getAttribute('data-slice-url'), undo.getAttribute('data-csrf'), {source: undo.getAttribute('data-source'), confirm: input.value}).then(function (d) {
                 if (!d.status) { d = {status: 'error', message: d.error || us.network}; }
-                (d.log || []).forEach(function (line) { ulog.textContent += line + '\n'; });
-                if (d.status === 'locked') { ulive.textContent = us.locked; setTimeout(ustep, 5000); return; }
-                if (d.status === 'error') { ulive.textContent = d.message || us.network; button.disabled = false; return; }
-                if (d.status === 'done') { ulive.textContent = us.done; return; }
-                ulive.textContent = us.running;
+                (d.log || []).forEach(function (line) {
+                    ulog.textContent += line + '\n';
+                    udetails.hidden = false;
+                    if (line.indexOf('Kept ') === 0) { // edited templates and snippets: kept on purpose, not errors
+                        var li = document.createElement('li');
+                        li.textContent = line.slice(5);
+                        ukept.querySelector('ul').appendChild(li);
+                        ukept.hidden = false;
+                    }
+                });
+                ulocked.hidden = d.status !== 'locked';
+                if (d.status === 'locked') { setTimeout(ustep, 5000); return; }
+                if (d.status === 'error') { ulive.textContent = d.message || us.network; button.disabled = !matches(); input.disabled = false; return; }
+                if (d.status === 'done') {
+                    // Done: the "this deletes" summary and the confirmation no longer apply.
+                    Array.prototype.forEach.call(undo.querySelectorAll('.cv-undo-summary, .cv-undo-confirm, .cv-undo-counts'), function (el) { el.hidden = true; });
+                    ulive.textContent = us.done;
+                    return;
+                }
                 ustep();
-            }).catch(function () { ulive.textContent = us.network; button.disabled = false; });
+            }).catch(function () { ulive.textContent = us.network; button.disabled = !matches(); input.disabled = false; });
         };
 
         button.addEventListener('click', function () {
-            var host = (new URL(undo.getAttribute('data-source'))).host.toLowerCase();
-            if (input.value.trim().toLowerCase() !== host) {
+            if (!matches()) {
                 ulive.textContent = us.mismatch;
                 input.focus();
                 return;
             }
             button.disabled = true;
+            input.disabled = true;
             ulive.textContent = us.running;
             ustep();
         });

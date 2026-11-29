@@ -33,10 +33,12 @@ class Slice extends Page
 
         $result = $job->finished() ? 'finished' : null;
         $error = null;
+        $last = null; // [phase, done, total] from the runner's last progress call
         if ($result === null) {
             try {
                 [$bundle, $plan] = JobRunner::open($job);
-                $result = JobRunner::run($job, $bundle, $plan, self::BUDGET, static function () {
+                $result = JobRunner::run($job, $bundle, $plan, self::BUDGET, static function (string $phase, int $done, ?int $total) use (&$last) {
+                    $last = [$phase, $done, $total];
                 }, static function () {
                 });
             } catch (\Throwable $e) {
@@ -48,11 +50,14 @@ class Slice extends Page
         $job = ImportJob::load($job->id());
         $s = $job->state();
         self::json([
-            'status'      => $result === JobRunner::LOCKED ? 'locked' : $job->displayStatus(),
+            // A failure before the job could mark itself (e.g. the bundle can't be opened) is still a failure.
+            'status'      => $result === JobRunner::LOCKED ? 'locked' : ($result === 'failed' ? 'failed' : $job->displayStatus()),
             'phase'       => $job->currentPhase(),
             'phase_index' => (int) ($s['phase_index'] ?? 0),
             'phases'      => $s['phases'] ?? [],
             'done'        => (int) ($s['done'] ?? 0),
+            // Records in the current phase, when the phase reads a bundle file (null otherwise).
+            'total'       => $last !== null && $last[0] === $job->currentPhase() ? $last[2] : null,
             'error'       => $error !== null ? mb_substr(strip_tags($error), 0, 500) : ($s['error'] ?? null),
             'counts'      => $s['report']['counts'] ?? [],
             'summary'     => \BisonDigital\Caravan\Import\Summary::lines($s['report']['counts'] ?? []),

@@ -139,6 +139,30 @@
 .caravan .cv-option-group legend { font-weight: 600; margin-bottom: var(--cv-space-2); padding: 0; }
 .caravan .cv-option-group .checkbox-label + .checkbox-label { margin-top: var(--cv-space-2); }
 
+/* Run: one line per phase (icon + label + state text for screen readers), two columns when wide. */
+.caravan .cv-run-live { margin-bottom: var(--cv-space-2); font-weight: 600; }
+.caravan .cv-run-live:empty { display: none; }
+.caravan .cv-run-steps { margin: 0; padding: 0; list-style: none; columns: 2 280px; column-gap: var(--cv-space-6); }
+.caravan .cv-run-steps__step { display: flex; align-items: baseline; gap: var(--cv-space-2); padding: var(--cv-space-1) 0; break-inside: avoid; color: var(--cv-text-muted); }
+.caravan .cv-run-steps__step i { width: 1em; text-align: center; }
+.caravan .cv-run-steps__step.is-done { color: var(--cv-text); }
+.caravan .cv-run-steps__step.is-done i { color: var(--cv-created); }
+.caravan .cv-run-steps__step.is-current { color: var(--cv-text); font-weight: 600; }
+.caravan .cv-run-steps__step.is-current i { color: var(--cv-updated); }
+.caravan .cv-run-steps__step.is-failed { color: var(--cv-removed); font-weight: 600; }
+.caravan .cv-run-steps__count { margin-left: auto; font-weight: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
+.caravan .progress-bar .progress { transition: width 0.3s ease; }
+
+/* Undo and other disclosures. */
+.caravan .cv-undo-summary p { margin: 0; }
+.caravan .cv-undo-summary p + p { margin-top: var(--cv-space-1); }
+.caravan .cv-undo-confirm { padding: var(--cv-space-4); border: 1px solid var(--cv-removed); border-radius: 4px; background: var(--cv-removed-bg); }
+.caravan .cv-undo-confirm .cv-field { max-width: 60ch; }
+.caravan .cv-undo-confirm .form-btns { display: flex; justify-content: flex-start; margin: 0; padding: 0; border: 0; }
+.caravan .cv-details > summary { cursor: pointer; color: var(--cv-text-muted); font-size: 13px; }
+.caravan .cv-details[open] > summary { margin-bottom: var(--cv-space-3); }
+.caravan .cv-details pre { max-height: 24em; overflow: auto; margin: 0; padding: var(--cv-space-3); background: var(--cv-surface); font-family: var(--cv-mono); font-size: 12px; white-space: pre-wrap; }
+
 /* Action bar: sticky at the bottom of EE's scrolling main area. */
 .caravan .cv-actionbar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--cv-space-2); margin-top: var(--cv-space-5); padding: var(--cv-space-3) 0; border-top: 1px solid var(--cv-border); background: var(--ee-panel-bg); }
 

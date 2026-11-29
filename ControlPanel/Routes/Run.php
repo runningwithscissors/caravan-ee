@@ -20,11 +20,19 @@ class Run extends Page
         $this->addBreadcrumb('run/' . $job->id(), lang('caravan_run_title'));
         ee()->cp->load_package_js('caravan');
 
+        $phases = $job->state()['phases'] ?? [];
+        $badges = [];
+        foreach (Page::BADGES as $status => [$tone, $icon]) {
+            $badges[$status] = [$tone, $icon, lang('caravan_status_' . $status)];
+        }
         $this->setBody('run', [
             'job'       => $job,
+            'labels'    => array_map([\BisonDigital\Caravan\Import\Summary::class, 'phaseLabel'], $phases),
+            'summary'   => \BisonDigital\Caravan\Import\Summary::lines($job->state()['report']['counts'] ?? []),
+            'error'     => (string) ($job->state()['error'] ?? ''),
             'context'   => $this->jobContext($job),
             'status'    => $job->displayStatus(),
-            'phases'    => $job->state()['phases'] ?? [],
+            'phases'    => $phases,
             'index'     => (int) ($job->state()['phase_index'] ?? 0),
             'sliceUrl'  => $this->link('slice/' . $job->id()),
             'reportUrl' => $this->link('report/' . $job->id()),
@@ -33,7 +41,15 @@ class Run extends Page
                 'running'  => lang('caravan_running'),
                 'paused'   => lang('caravan_status_paused'),
                 'finished' => lang('caravan_finished'),
-                'failed'   => lang('caravan_failed'),
+                'failed'   => lang('caravan_status_failed'),
+                'resume'   => lang('caravan_resume'),
+                'failed_in' => lang('caravan_failed_in'),
+                'of'       => lang('caravan_of'),
+                'st_done'  => lang('caravan_phase_done'),
+                'st_current' => lang('caravan_phase_current'),
+                'st_pending' => lang('caravan_phase_pending'),
+                'st_failed' => lang('caravan_phase_failed'),
+                'badges'   => $badges,
                 'locked'   => lang('caravan_locked_elsewhere'),
                 'network'  => lang('caravan_network_error'),
             ],

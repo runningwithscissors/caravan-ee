@@ -304,7 +304,13 @@ CK=$C/system/user/addons/caravan/tests/acceptance/checks.php
 ee caravan:undo --force >/dev/null
 TG=$C/system/user/templates/default_site/caravan_acceptance.group
 x "mkdir -p $TG && printf '%s' 'PAGE:{exp:channel:entries limit=\"1\" require_entry=\"yes\" dynamic=\"yes\"}{title}{/exp:channel:entries}|NAV:{exp:structure:nav max_depth=\"1\" show_depth=\"1\"}' > $TG/page.html"
+# EE creates a template from its file on a front-end request, except when Strict URLs is off and
+# the site has no default template group (as here, after the undo): it 404s first. Turn Strict
+# URLs on for that one request.
+strict0=$(q "SELECT value FROM exp_config WHERE site_id = 1 AND \`key\` = 'strict_urls'")
+q "UPDATE exp_config SET value = 'y' WHERE site_id = 1 AND \`key\` = 'strict_urls'" >/dev/null
 curl -sk -o /dev/null "$U/caravan_acceptance/page"
+q "UPDATE exp_config SET value = '${strict0:-n}' WHERE site_id = 1 AND \`key\` = 'strict_urls'" >/dev/null
 TID=$(q "SELECT t.template_id FROM exp_templates t JOIN exp_template_groups g USING(group_id) WHERE g.group_name='caravan_acceptance' AND t.template_name='page'")
 P11=$T/p11.json
 ee caravan:plan $B --plan=$P11 >/dev/null

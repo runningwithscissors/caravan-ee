@@ -161,3 +161,29 @@ verification; results recorded under "Browser checks" below.
   fresh job: download → Save plan → download, byte-identical (32,940 bytes).
 - Not yet checked: the narrow layout (section list above the content) below the 960px container
   width, and the Strict URLs warning (this plan lists posts under Structure, so it doesn't apply).
+
+### Phase 4 (2026-11-29, Chrome, 1316px wide, landscaping bundle)
+- Run: phases as a two-column step list (icon + label + screen-reader state text: done, in
+  progress, not started, failed), readable phase names (`Summary::phaseLabel`: "Entries · post",
+  "Structure page tree"), the summary sentences as a list, View report as the primary button
+  when finished. The status badge in the job line follows the run live (shared map
+  `Page::BADGES`), and the keep-open hint goes once the import finishes.
+- Slice JSON gains `total` (records in the current phase, from the runner's progress callback);
+  the current step shows "120 of 2,059" and the bar moves within a phase. Existing keys kept.
+- Failure (induced by inserting a phase whose bundle file does not exist): the failed step is
+  marked with a cross and "failed", an issue alert names the step and the error with "Fix the
+  cause, then press Resume: it continues from this step." on its own line, the button becomes
+  Resume, and the same view renders after a reload. Resume continued from the failed step and
+  finished. Found and fixed: a failure before the job could mark itself (bundle can't be
+  opened) reported the job's old status, so the page looped; Slice now reports `failed`.
+- Locked (another run or undo): an EE tip alert instead of a text line; still retries every 5 s.
+- Undo: "This deletes" sentence with counts by type in plain words (entries, Structure pages,
+  category groups…), what is kept because Caravan reused it ("2 statuses, 3 members"), the
+  per-type table behind "Counts by type". The button is disabled until the host is typed
+  exactly (checked: one character short stays disabled), reads "Undo import of <host>", and the
+  server check is unchanged. Ran it with `site/page` edited by hand: "Undo complete.", then
+  **Kept: starter template site/page (edited), template group site (still holds templates)**,
+  the log behind "Show details"; summary and confirmation hide when done.
+- Dark theme (body[data-theme=dark]) on Run: colours follow EE.
+- Not checked: the in-progress counts on a long run (the landscaping bundle finishes in a few
+  seconds); the locked state in the browser.

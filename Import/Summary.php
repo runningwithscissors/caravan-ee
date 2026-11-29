@@ -42,6 +42,25 @@ final class Summary
         return self::LABELS[$phase] ?? ucfirst(str_replace('_', ' ', $phase));
     }
 
+    private const PHASES = [
+        'structure'         => 'Set-up: channels, fields and statuses',
+        'category_parents'  => 'Category parents',
+        'starter_templates' => 'Starter templates',
+        'structure_tree'    => 'Structure page tree',
+        'menu_snippets'     => 'Menu snippets',
+        'references'        => 'Links and relationships',
+        'report'            => 'Report',
+    ];
+
+    /** A job phase for people: "entries:post" → "Entries · post". */
+    public static function phaseLabel(string $phase): string
+    {
+        [$base, $type] = array_pad(explode(':', $phase, 2), 2, null);
+        $label = self::PHASES[$base] ?? self::label($base);
+
+        return $type !== null && $type !== '' ? $label . ' · ' . $type : $label;
+    }
+
     /** One phase's counts as a sentence (without the label or the full stop). */
     public static function sentence(array $counts): string
     {
