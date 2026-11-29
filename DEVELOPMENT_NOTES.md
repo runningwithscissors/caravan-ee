@@ -201,3 +201,16 @@ verification; results recorded under "Browser checks" below.
   bulk-action bar and `modal_confirm_delete` dialog listing the selected paths. Checked with 26
   real rows (landscaping re-imported with redirects on): selected 2, Delete, Submit → "Are You
   Sure?" with both paths → Confirm and Delete → "2 redirects deleted." (was "redirect(s)").
+
+### Phase 6 (2026-11-29)
+- Accessibility sweep in the browser of all seven screens, plus an editable plan (147 controls):
+  no unlabelled inputs, selects or textareas; no buttons or links without a name; no skipped
+  heading levels. Keyboard focus shows EE's focus colour as a 2px ring (checked on the plan's
+  section list). Run and Undo keep `aria-live` status lines; state is never colour alone (icons
+  plus text, screen-reader text on run steps); `prefers-reduced-motion` turns off transitions.
+- Acceptance section 20: a static check that runs every time (no `<style>` blocks or inline
+  styles in views except the computed progress width; every selector in css/caravan.css under
+  `.caravan`; no hard-coded colours), and a signed-in check of all seven screens (200, `.caravan`
+  root, caravan.css linked once) that runs when `CARAVAN_CP_COOKIE` holds a CP session's cookies
+  and reports INFO otherwise. The static check was tested against a file with an unscoped
+  selector and hard-coded colours: it reports them.

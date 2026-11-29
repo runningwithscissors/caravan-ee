@@ -169,7 +169,13 @@ The acceptance run undoes any previous import, then covers the bundle gate, the 
 structure, a full import with field-level spot checks, content rewriting, members, idempotency,
 crash + resume (via `CARAVAN_DEBUG_DIE_AFTER_RECORDS`, a constant or environment variable),
 locking, the report, undo, memory (with `import-bundles/big-2000.zip` when present) and
-install/uninstall (Caravan's tables are saved first and restored, verified).
+install/uninstall (Caravan's tables are saved first and restored, verified), and the control
+panel's styles. To also check that every Caravan CP screen loads while signed in, pass a CP
+session's cookies (copied from a signed-in browser):
+
+```sh
+CARAVAN_CP_COOKIE='exp_sessionid=…; exp_csrf_token=…' bash system/user/addons/caravan/tests/acceptance-ddev.sh
+```
 
 ## Security notes
 

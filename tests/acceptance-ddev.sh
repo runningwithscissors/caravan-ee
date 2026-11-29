@@ -411,6 +411,32 @@ s10=$(q "SELECT COUNT(*) FROM exp_structure"); c10=$(q "SELECT COUNT(*) FROM exp
 ee caravan:undo --force >/dev/null
 ee caravan:import $B --plan=$T/plan.json --media-from=$MEDIA >/dev/null   # end as documented: the fixture imported
 
+# 20. Control panel (Prompt 6) -------------------------------------------------------------
+# Static: views carry no <style> blocks or inline styles (except a computed progress width), and
+# css/caravan.css is scoped to .caravan with colours only from EE's variables.
+AH=$(cd "$(dirname "$0")/.." && pwd)   # the add-on on the host
+inline=$(grep -rlE '<style' "$AH/views" | sed "s#$AH/##" | tr '\n' ' ')
+styleattr=$(grep -rnE 'style="' "$AH/views" | grep -v 'class="progress" style="width:' | sed "s#$AH/##" | cut -d: -f1,2 | tr '\n' ' ')
+unscoped=$(grep -E '^[^@ /}*-][^{]*\{|^    [^-@ /}*][^{]*\{' "$AH/css/caravan.css" | sed 's/{.*//' | tr ',' '\n' | sed 's/^ *//' | grep -vE '^\.caravan( |$|\.|\[|:|>)' | grep -v '^$' | head -3 | tr '\n' ';')
+colours=$(grep -nE '#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(' "$AH/css/caravan.css" | head -3 | tr '\n' ';')
+[[ -z "$inline" && -z "$styleattr" && -z "$unscoped" && -z "$colours" ]] && r PASS "CP styles: no <style> blocks or inline styles in views; every css/caravan.css selector under .caravan; no hard-coded colours" "$(grep -c '{' "$AH/css/caravan.css") rules checked" || r FAIL "CP styles" "style blocks: ${inline:-none}; style attrs: ${styleattr:-none}; unscoped: ${unscoped:-none}; colours: ${colours:-none}"
+
+# Signed in: every Caravan screen answers 200 with the .caravan root and loads caravan.css once.
+# Needs a CP session: CARAVAN_CP_COOKIE='exp_sessionid=…; exp_csrf_token=…' (copy from a signed-in
+# browser); without it this check is reported as INFO, not run.
+if [[ -n "${CARAVAN_CP_COOKIE:-}" ]]; then
+  J=$(latest_job); bad=""; n=0
+  for path in "" start "plan/$J" "run/$J" "report/$J" redirects undo; do
+    n=$((n+1)); url="$U/admin.php?/cp/addons/settings/caravan${path:+/$path}"
+    body=$(curl -sk -b "$CARAVAN_CP_COOKIE" -w '\nHTTP:%{http_code}' "$url")
+    code=${body##*HTTP:}; css=$(echo "$body" | grep -oE 'package=caravan(&amp;|&)file=caravan' | wc -l | tr -d ' ')
+    [[ "$code" == 200 && "$body" == *'class="panel caravan'* && "$css" == 1 ]] || bad="$bad ${path:-index}($code, css $css)"
+  done
+  [[ -z "$bad" ]] && r PASS "CP screens: all $n answer 200 with the .caravan root and load caravan.css once" "index, start, plan, run, report, redirects, undo" || r FAIL "CP screens" "$bad"
+else
+  r INFO "CP screens not checked" "set CARAVAN_CP_COOKIE to a signed-in session to check every screen"
+fi
+
 # Summary ----------------------------------------------------------------------------------
 pass=0; fail=0
 for s in "${RESULTS[@]}"; do case "$s" in PASS) pass=$((pass+1));; FAIL) fail=$((fail+1));; esac; done
