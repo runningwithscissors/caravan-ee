@@ -1,0 +1,132 @@
+# Caravan CP tidy-up — development notes (Prompt 6)
+
+## Phase 1 — audit
+
+Source of truth: the code at `d8e7476` (v0.5.0). Code read: every view, every CP route, `Page.php`,
+`Sidebar.php`, `caravan.js`, the language file, `Plan/Warnings.php`, `Import/ImportJob.php` (status
+and phase handling), `Slice.php`, `UndoSlice.php`.
+
+Browser walk (light and dark CP themes): pending (the user was not signed in during Phase 1). Done during Phase 2
+verification; results recorded under "Browser checks" below.
+
+### Environment
+- Local stack detected: DDEV (`.ddev/config.yaml`, project `caravan-ee`,
+  `https://caravan-ee.ddev.site`). `tests/acceptance-ddev.sh` applies as is.
+
+### Findings by screen (from the code)
+
+**All screens**
+1. Seven screens, four different heading patterns: `title-bar` with actions (Imports, Report,
+   Redirects, Plan), bare `<h3>` (New import, Run, Undo). Plan and Redirects put data in the title
+   (site name; `(123)` count). → §3 page header partial.
+2. Styles live in `views/_styles.php`, an inline `<style>` block included by Start and Plan only;
+   off-scale values (6, 10, 18, 20px), a hard-coded colour fallback (`#6c6f8a`), and rules
+   scoped to `.caravan-form`, not a single root. Run/Undo/Imports/Report/Redirects have no Caravan
+   styles at all. → §2 `css/caravan.css` under `.caravan`.
+3. Each view redefines `$e = fn …htmlspecialchars…`. → one helper in the partials.
+4. Intro paragraphs on Imports, New import, Run, Redirects, Undo repeat the heading or the sidebar
+   label. Two carry facts users need (Run: keep the page open; Imports: `caravan:resume`). → §3 Intros.
+5. No workflow context anywhere: Plan, Run and Report don't say which job/bundle/site, except the
+   plan title. → §3 workflow steps partial.
+6. Status is plain text everywhere (`lang('caravan_status_*')`). → §3 status badge.
+
+**Imports (`Index`)**
+7. Job list is unpaginated and loads every job's state plus a member query per row
+   (`ImportJob::all()` has no limit). This site has ~340 job folders from acceptance runs, so the
+   page is long and slow. → Proposed: paginate with `CP/Pagination` (50 per page), same as Redirects.
+   Display-only; no behaviour change. **Needs approval** (not in the prompt).
+8. Phase column shows the raw phase key (`entries (120)`), not `Summary::label()`. → use the label.
+9. Row actions: up to two buttons, primary/default chosen ad hoc; "Review plan" is default while
+   "Run" is primary on the same planned row. → next sensible action primary, others secondary.
+10. Source site column is plain text. → monospace.
+
+**New import (`Start`)**
+11. Upload vs server path are two radio buttons each followed by its input; nothing disables the
+    unused input. Hint text is long. → clear grouping, one hint line each, "what happens next" line.
+12. "Allowed roots" paths render as one comma-joined `<code>` run. → list, monospace.
+
+**Review plan (`Plan`)**
+13. One long form: summary line, media line, dry-run table, channels, fields, statuses, then nine
+    fieldsets of options, then a second form for plan upload. No section navigation. → §4 two-pane.
+14. **The header "Run" button is a plain link.** Unsaved edits on the form are lost if you click
+    it. → in the redesign, the sticky bar's "Save and run" saves first; the bare Run link goes.
+15. The form's buttons today are **Save plan** and **Save and dry run** (`action=save|dry_run`).
+    The prompt's bar lists "Save plan / Save and run" and omits dry run. → Keep all three:
+    Save plan, Save and dry run, Save and run. "Save and run" is a new `action=save_run` value
+    that saves through the same path, then redirects to Run. The POST-key whitelist does not change
+    (`action` is read separately). **Needs approval** (small addition, composed of existing steps).
+16. Dry-run results exist only in the POST response that ran them (not stored). So on a normal
+    GET the Summary section must be built from the plan alone (channels/fields/statuses counts,
+    Structure/templates/snippets settings); dry-run lines appear in their sections only after
+    "Save and dry run". → state this in the Summary ("Run a dry run to check every record").
+17. Dry run is one table mixing counts, previews and checks. → split into the sections (§4).
+18. Warnings render as one EE alert each, titled "Warning", above everything — good, keep; move
+    under Summary.
+19. Fields table: skipped fields use `colspan`, so columns jump; type column mixes ACF type and EE
+    type in one code string (`repeater → grid`). → aligned columns, "WordPress → EE" visually split.
+20. No "already exists in EE" marker on channel/field/status rows, although the planner reuses
+    existing channels and category groups. → mark from plan data where the planner already records
+    reuse; if it doesn't record it, look it up read-only by short name.
+21. Plan locked (job not `planned`): every control is `disabled`, with one bold line. → info alert
+    at top, sticky bar hidden.
+22. Nested `<b>`/`<br>`/`<p>` inside `.field-control` give uneven spacing (the root of "too tight").
+
+**Run (`Run` + `Slice`)**
+23. Phase list is an `<ol>` with a "✓" appended as text; progress bar measures phases, not records.
+    Summary sentences print into a `<pre>` joined by newlines. → §5 step list + list of sentences.
+24. Slice JSON has `done` but no `total`. `JobRunner`'s progress callback already receives
+    `?int $total`. → add `total` (§5).
+25. A failure only changes the live line ("Failed …error"); the phase isn't marked and nothing says
+    Resume continues from there. → danger alert naming the phase.
+26. "locked" (another import/undo running) retries every 5 s with only a text line. → keep; show as
+    info alert.
+
+**Report**
+27. Download buttons are raw file names in the title bar (`report.json`, `redirects.nginx.conf`…).
+    → one labelled secondary group.
+28. Rendered markdown has no width limit or table styling inside `.typography`. → §6.
+
+**Redirects**
+29. Download labels (`CSV`, `nginx`, `.htaccess`) are hard-coded in the route, not language strings.
+30. "Not serving" state is a bold sentence glued to the intro. → info alert.
+31. Bulk delete: see destructive actions.
+
+**Undo**
+32. Several sources: shown as a row of small buttons inside a sentence. → select or list.
+33. The undo log prints into a `<pre>`; when it finishes the page just says done, with no next step
+    or refreshed counts. → grouped summary before, kept items after, link back to Imports.
+
+### Destructive actions and their guards today
+
+| Action | Where | Guard today | Proposed |
+|---|---|---|---|
+| Undo an import | Undo | Type the host; checked in JS on click **and** server-side on every slice (`hash_equals`). The button is enabled before the host is typed. | Button disabled until it matches; danger style; label names the host; server check unchanged. |
+| Delete redirects (bulk) | Redirects | **None.** Choose "Delete" in the select, click Apply: rows are deleted immediately. Rows carry `data-confirm` but no modal is wired. | `ee('CP/Modal')` confirm naming the count (the standard EE bulk-remove modal). |
+| Run / re-run over an earlier import | Plan header Run link, Run screen, Imports row | **None.** Starting a new import of a site that was already imported updates every entry it created; edits made in EE since then are replaced. | §4 re-import warning (counts from `exp_caravan_ids` by source) + Modal confirm on Save and run / Run. Resuming does not ask again. |
+| Replace the plan by upload | Plan | Validated and source-checked, no confirm. Replaces every edit made on the form. | Keep (it's validated and the user picked a file); note in the hint that it replaces the current plan. |
+| Delete via CLI (`caravan:undo --force`) | CLI | `--force` flag | Out of scope. |
+
+### Decisions (approved by the user, 2026-11-29)
+1. **Imports pagination:** yes, 50 per page with `CP/Pagination`. Load only the current page's jobs
+   and the screen names for that page in one query (no per-row member query). Display-only.
+2. **Plan buttons:** Save plan · Save and dry run · **Save and run** (primary). Save and run posts
+   `action=save_run`, saves through the same path as Save plan, then redirects to Run; it carries
+   the re-import confirmation. The bare Run link in the header is removed (it lost unsaved edits).
+3. **Summary before a dry run:** built from the plan, with one quiet line "Not checked yet: Save and
+   dry run checks every record." After a dry run, that line is replaced by the dry-run lines and
+   the time it ran. Dry-run results are not stored.
+4. **Status badge:** the five real statuses (planned, running, paused, failed, finished). No
+   "undone": undo is per source site and does not change job rows.
+
+### Plan for phases 2–6 (unchanged from the prompt except the decisions above)
+2. `css/caravan.css`, `.caravan` root on every view, partials (header, steps, badge, summary list,
+   progress/log, confirm), `_styles.php` removed, intros trimmed.
+3. Plan workspace: section nav (container query), Summary, re-import guard, aligned mapping tables,
+   dry run in sections, sticky bar.
+4. Run step list + Slice `total`; Undo grouped summary, disabled-until-match button.
+5. Imports (badge, actions, pagination if approved), New import, Report, Redirects (Modal confirm).
+6. Accessibility pass; acceptance script: `CARAVAN_CP_COOKIE` smoke checks.
+
+## Browser checks
+
+_To be recorded when the user is signed in._
