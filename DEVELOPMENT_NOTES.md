@@ -129,4 +129,18 @@ verification; results recorded under "Browser checks" below.
 
 ## Browser checks
 
-_To be recorded when the user is signed in._
+### Phase 2 (2026-11-29, Chrome, 1351px wide)
+- Imports, New import, Report, Redirects, Undo, Run (finished job), Review plan (locked, finished
+  job): all render with the `.caravan` root, the header partial and (where they belong) the
+  workflow steps. Light theme, and dark by setting `body[data-theme=dark]` (EE's own dark-theme
+  selector) on Imports and Review plan: colours follow EE's variables.
+- Found and fixed: embedded views inherit the parent view's variables, so the header partial's
+  `$context` collided with the job context array ("Array to string conversion" on Report).
+  Header variables are now prefixed `header_*`.
+- Found and fixed: `CP/Table` renders a bare `<table>` (no `.table` class), so table rules target
+  `.caravan table`.
+- Browsers cache EE's add-on CSS URL hard; after editing `css/caravan.css`, force-reload it.
+- Not yet checked: a planned job's editable plan, a running/failed run, undo in progress, a
+  redirects list with rows (this site has none at the moment). Those screens change in phases 3–5
+  and are checked there.
+

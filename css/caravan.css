@@ -1,0 +1,111 @@
+/*
+ * Caravan control panel. Everything is scoped under .caravan, the root class on every Caravan
+ * view, so nothing here touches EE's own CP or other add-ons. Colours come only from EE's
+ * --ee-* variables, so the CP's light or dark theme decides them.
+ * Sections: tokens, base, layout, components, states.
+ * Spacing scale: 4 8 12 16 24 32.
+ */
+
+/* ---------------------------------------------------------------- tokens */
+.caravan {
+    --cv-space-1: 4px;
+    --cv-space-2: 8px;
+    --cv-space-3: 12px;
+    --cv-space-4: 16px;
+    --cv-space-5: 24px;
+    --cv-space-6: 32px;
+
+    --cv-text: var(--ee-text-normal);
+    --cv-text-muted: var(--ee-text-secondary);
+    --cv-border: var(--ee-border);
+    --cv-surface: var(--ee-bg-5);
+    --cv-focus: var(--ee-keyboard-focus);
+
+    --cv-created: var(--ee-success);
+    --cv-created-bg: var(--ee-success-light);
+    --cv-warning: var(--ee-warning);
+    --cv-warning-bg: var(--ee-warning-light);
+    --cv-removed: var(--ee-error);
+    --cv-removed-bg: var(--ee-error-light);
+    --cv-updated: var(--ee-accent);
+    --cv-updated-bg: var(--ee-accent-light);
+    --cv-neutral: var(--ee-text-secondary);
+    --cv-neutral-bg: var(--ee-bg-10);
+
+    --cv-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ---------------------------------------------------------------- base */
+.caravan .panel-body > * + * { margin-top: var(--cv-space-5); }
+.caravan p,
+.caravan li { line-height: 1.5; }
+.caravan code,
+.caravan .cv-mono { font-family: var(--cv-mono); font-size: 0.92em; }
+.caravan h4,
+.caravan .cv-section-title { font-size: 1.08em; font-weight: 600; margin: 0 0 var(--cv-space-3); }
+.caravan .cv-muted { color: var(--cv-text-muted); }
+.caravan .cv-hint { display: block; margin-top: var(--cv-space-1); max-width: 72ch; font-size: 13px; line-height: 1.5; color: var(--cv-text-muted); font-style: normal; }
+.caravan .cv-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.caravan :focus-visible { outline: 2px solid var(--cv-focus); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- layout */
+.caravan .cv-section + .cv-section { margin-top: var(--cv-space-5); padding-top: var(--cv-space-5); border-top: 1px solid var(--cv-border); }
+.caravan .cv-stack > * + * { margin-top: var(--cv-space-4); }
+.caravan .cv-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cv-space-2); }
+.caravan .cv-row > input[type=text] { flex: 1 1 24ch; width: auto; }
+
+/* Page header: title, one line of context, actions on the right. */
+.caravan .cv-header__context { margin: var(--cv-space-1) 0 0; font-size: 13px; color: var(--cv-text-muted); }
+.caravan .cv-header .title-bar { align-items: flex-start; }
+.caravan .cv-header .title-bar__extra-tools { display: flex; flex-wrap: wrap; gap: var(--cv-space-2); margin-left: auto; }
+
+/* ---------------------------------------------------------------- components */
+
+/* Workflow steps: Bundle → Plan → Run → Report, plus which job. */
+.caravan .cv-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cv-space-2) var(--cv-space-5); margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.caravan .cv-steps__step { display: inline-flex; align-items: center; gap: var(--cv-space-2); color: var(--cv-text-muted); }
+.caravan .cv-steps__step + .cv-steps__step::before { content: "→"; margin-right: var(--cv-space-3); color: var(--cv-text-muted); }
+.caravan .cv-steps__step.is-done { color: var(--cv-text); }
+.caravan .cv-steps__step.is-done i { color: var(--cv-created); }
+.caravan .cv-steps__step.is-current { color: var(--cv-text); font-weight: 600; }
+.caravan .cv-steps__step.is-current i { color: var(--cv-updated); }
+.caravan .cv-job { display: flex; flex-wrap: wrap; gap: var(--cv-space-1) var(--cv-space-4); margin: var(--cv-space-2) 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--cv-text-muted); }
+.caravan .cv-job dt { display: inline; }
+.caravan .cv-job dd { display: inline; margin: 0 0 0 var(--cv-space-1); color: var(--cv-text); }
+.caravan .cv-context { padding-bottom: var(--cv-space-4); border-bottom: 1px solid var(--cv-border); }
+
+/* Status badge: icon + text, never colour alone. */
+.caravan .cv-badge { display: inline-flex; align-items: center; gap: var(--cv-space-1); padding: 2px var(--cv-space-2); border-radius: 4px; font-size: 12px; line-height: 1.5; white-space: nowrap; color: var(--cv-neutral); background: var(--cv-neutral-bg); }
+.caravan .cv-badge--created { color: var(--cv-created); background: var(--cv-created-bg); }
+.caravan .cv-badge--warning { color: var(--cv-warning); background: var(--cv-warning-bg); }
+.caravan .cv-badge--removed { color: var(--cv-removed); background: var(--cv-removed-bg); }
+.caravan .cv-badge--updated { color: var(--cv-updated); background: var(--cv-updated-bg); }
+
+/* Tables: EE's tables (CP/Table renders a bare <table>), with room to breathe and monospace technical values. */
+.caravan table th,
+.caravan table td { padding: var(--cv-space-3) var(--cv-space-4); vertical-align: top; }
+.caravan table td code { white-space: nowrap; padding: 0; border: 0; background: none; }
+.caravan table thead th { position: sticky; top: 0; z-index: 1; background: var(--ee-panel-bg); }
+
+/* Forms: consistent rhythm (16px between fields, 8px label to control). */
+.caravan fieldset { margin: 0; }
+.caravan fieldset + fieldset { margin-top: var(--cv-space-5); }
+.caravan .field-instruct { margin-bottom: var(--cv-space-2); max-width: 90ch; }
+.caravan .field-instruct em { display: block; margin-top: var(--cv-space-1); font-size: 13px; line-height: 1.5; }
+.caravan .field-control > * + * { margin-top: var(--cv-space-2); }
+.caravan .field-control input[type=text] { display: block; max-width: 60ch; }
+.caravan .checkbox-label { line-height: 1.5; }
+.caravan .cv-option-group + .cv-option-group { margin-top: var(--cv-space-4); }
+.caravan .cv-option-group > b { display: block; margin-bottom: var(--cv-space-2); }
+
+/* Lists of paths or short facts. */
+.caravan .cv-list { margin: 0; padding: 0; list-style: none; }
+.caravan .cv-list > li + li { margin-top: var(--cv-space-1); }
+
+/* ---------------------------------------------------------------- states */
+.caravan [hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+    .caravan *,
+    .caravan *::before,
+    .caravan *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

@@ -68,9 +68,9 @@ class Redirects extends Page
             'search'     => $search,
             'action'     => $this->link('redirects'),
             'downloads'  => [
-                'CSV'      => $this->link('download/site', ['file' => 'csv']),
-                'nginx'    => $this->link('download/site', ['file' => 'nginx']),
-                '.htaccess'=> $this->link('download/site', ['file' => 'htaccess']),
+                lang('caravan_download_csv')      => $this->link('download/site', ['file' => 'csv']),
+                lang('caravan_download_nginx')    => $this->link('download/site', ['file' => 'nginx']),
+                lang('caravan_download_htaccess') => $this->link('download/site', ['file' => 'htaccess']),
             ],
             'serving'    => ee()->config->item('caravan_redirects') !== 'n',
         ]);

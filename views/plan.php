@@ -3,18 +3,14 @@ $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $dis = $planned ? '' : 'disabled';
 $site = $manifest['site'] ?? [];
 ?>
-<?php include __DIR__ . '/_styles.php'; ?>
-<div class="panel">
-    <div class="panel-heading">
-        <div class="title-bar">
-            <h3 class="title-bar__title"><?= lang('caravan_review_plan') ?>: <?= $e($site['name'] ?? '') ?></h3>
-            <div class="title-bar__extra-tools">
-                <a class="button button--default" href="<?= $downloadUrl ?>"><?= lang('caravan_download_plan') ?></a>
-                <?php if ($planned) : ?><a class="button button--primary" href="<?= $runUrl ?>"><?= lang('caravan_run') ?></a><?php endif; ?>
-            </div>
-        </div>
-    </div>
+<div class="panel caravan">
+    <?php $this->embed('caravan:_partials/header', [
+        'header_title'   => lang('caravan_review_plan'),
+        'header_context' => $e($site['name'] ?? ''),
+        'header_actions' => [['label' => lang('caravan_download_plan'), 'url' => $downloadUrl]],
+    ]); ?>
     <div class="panel-body">
+        <?php $this->embed('caravan:_partials/steps', ['current' => 'plan', 'job' => $context]); ?>
         <?= ee('CP/Alert')->get('caravan') ?>
         <?php foreach ($warnings as $w) : ?>
             <?= ee('CP/Alert')->makeInline('caravan-warning')->asWarning()->withTitle(lang('caravan_warning'))->addToBody($e($w))->render() ?>
@@ -44,7 +40,7 @@ $site = $manifest['site'] ?? [];
             </table>
         <?php endif; ?>
 
-        <form method="post" action="<?= $action ?>" class="caravan-plan-form caravan-form">
+        <form method="post" action="<?= $action ?>" class="caravan-plan-form">
             <input type="hidden" name="csrf_token" value="<?= CSRF_TOKEN ?>">
 
             <h4><?= lang('caravan_channels') ?></h4>
@@ -165,7 +161,7 @@ $site = $manifest['site'] ?? [];
                     <p><?= lang('caravan_structure_listing') ?><br><select name="structure_listing_post" <?= $dis ?>>
                         <option value="0"><?= lang('caravan_structure_no_listing') ?></option>
                         <?php foreach ($pages as $id => $label) : ?><option value="<?= (int) $id ?>" <?= (int) (((array) ($st['listings'] ?? []))['post'] ?? 0) === (int) $id ? 'selected' : '' ?>><?= $e($label) ?></option><?php endforeach; ?>
-                    </select><br><em class="caravan-hint"><?= lang('caravan_structure_listing_hint') ?></em></p>
+                    </select><br><em class="cv-hint"><?= lang('caravan_structure_listing_hint') ?></em></p>
                     <p><?= lang('caravan_structure_template') ?><br><select name="structure_template_id" <?= $dis ?>>
                         <?php foreach ($templates as $id => $label) : ?><option value="<?= $e($id) ?>" <?= (string) ($st['template_id'] ?? 0) === (string) $id ? 'selected' : '' ?>><?= $e($label) ?></option><?php endforeach; ?>
                     </select></p>

@@ -30,8 +30,14 @@ class Sidebar extends AbstractSidebar
         $i = array_search('caravan', $segments, true);
         $current = $i === false ? '' : ($segments[$i + 1] ?? '');
 
+        // A count only where it means something: redirects being served.
+        $counts = ['caravan_nav_redirects' => \BisonDigital\Caravan\Import\Redirects::available()
+            ? (int) ee()->db->where('site_id', (int) ee()->config->item('site_id'))->count_all_results(\BisonDigital\Caravan\Import\Redirects::table())
+            : 0];
+
         foreach (self::TARGETS as $label => $path) {
-            $item = $sidebar->addItem(lang($label), ee('CP/URL')->make('addons/settings/caravan' . ($path !== '' ? '/' . $path : '')));
+            $text = lang($label) . (! empty($counts[$label]) ? ' (' . number_format($counts[$label]) . ')' : '');
+            $item = $sidebar->addItem($text, ee('CP/URL')->make('addons/settings/caravan' . ($path !== '' ? '/' . $path : '')));
             if (in_array($current, self::ITEMS[$label], true)) {
                 $item->isActive();
             }

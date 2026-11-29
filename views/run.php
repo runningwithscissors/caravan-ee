@@ -1,14 +1,14 @@
 <?php $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); ?>
-<div class="panel caravan-run"
+<div class="panel caravan caravan-run"
      data-slice-url="<?= $e($sliceUrl) ?>"
      data-report-url="<?= $e($reportUrl) ?>"
      data-csrf="<?= $e(CSRF_TOKEN) ?>"
      data-status="<?= $e($status) ?>"
      data-strings="<?= $e(json_encode($strings)) ?>">
-    <div class="panel-heading"><h3><?= lang('caravan_run_title') ?></h3></div>
+    <?php $this->embed('caravan:_partials/header', ['header_title' => lang('caravan_run_title'), 'header_context' => $e(lang('caravan_run_context'))]); ?>
     <div class="panel-body">
+        <?php $this->embed('caravan:_partials/steps', ['current' => 'run', 'job' => $context]); ?>
         <?= ee('CP/Alert')->get('caravan') ?>
-        <p><?= lang('caravan_run_intro') ?></p>
         <ol class="caravan-phases">
             <?php foreach ($phases as $i => $phase) : ?>
                 <li data-phase="<?= $e($phase) ?>" class="<?= $i < $index ? 'done' : ($i === $index ? 'current' : '') ?>"><?= $e($phase) ?><?= $i < $index ? ' ✓' : '' ?></li>

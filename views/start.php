@@ -1,37 +1,48 @@
 <?php $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); ?>
-<?php include __DIR__ . '/_styles.php'; ?>
-<div class="panel">
-    <div class="panel-heading"><h3><?= lang('caravan_nav_new') ?></h3></div>
-    <form class="settings caravan-form" method="post" action="<?= $action ?>" enctype="multipart/form-data">
+<div class="panel caravan">
+    <?php $this->embed('caravan:_partials/header', [
+        'header_title'   => lang('caravan_nav_new'),
+        'header_context' => $e(lang('caravan_start_context')),
+    ]); ?>
+    <form class="settings" method="post" action="<?= $action ?>" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= CSRF_TOKEN ?>">
         <div class="panel-body">
+            <?php $this->embed('caravan:_partials/steps', ['current' => 'bundle', 'job' => null]); ?>
             <?= ee('CP/Alert')->get('caravan') ?>
-            <p><?= lang('caravan_start_intro') ?></p>
 
-            <fieldset>
-                <div class="field-instruct">
-                    <label><?= lang('caravan_bundle') ?></label>
-                    <em><?= sprintf(lang('caravan_bundle_desc'), $e($uploadLimit)) ?></em>
-                </div>
-                <div class="field-control">
-                    <label class="checkbox-label"><input type="radio" name="source" value="upload" <?= $values['source'] !== 'path' ? 'checked' : '' ?>><div class="checkbox-label__text"><?= lang('caravan_upload') ?></div></label>
-                    <input type="file" name="bundle_file" accept=".zip">
-                    <label class="checkbox-label"><input type="radio" name="source" value="path" <?= $values['source'] === 'path' ? 'checked' : '' ?>><div class="checkbox-label__text"><?= lang('caravan_server_path') ?></div></label>
-                    <input type="text" name="bundle_path" value="<?= $e($values['bundle_path']) ?>" placeholder="/var/www/html/import/caravan-site.zip">
-                </div>
-            </fieldset>
+            <div>
+                <fieldset>
+                    <div class="field-instruct">
+                        <label><?= lang('caravan_bundle') ?></label>
+                        <em><?= sprintf(lang('caravan_bundle_desc'), $e($uploadLimit)) ?></em>
+                    </div>
+                    <div class="field-control">
+                        <div class="cv-option-group">
+                            <label class="checkbox-label"><input type="radio" name="source" value="upload" <?= $values['source'] !== 'path' ? 'checked' : '' ?>><div class="checkbox-label__text"><?= lang('caravan_upload') ?></div></label>
+                            <input type="file" name="bundle_file" accept=".zip" aria-label="<?= $e(lang('caravan_upload')) ?>">
+                        </div>
+                        <div class="cv-option-group">
+                            <label class="checkbox-label"><input type="radio" name="source" value="path" <?= $values['source'] === 'path' ? 'checked' : '' ?>><div class="checkbox-label__text"><?= lang('caravan_server_path') ?></div></label>
+                            <input type="text" class="cv-mono" name="bundle_path" value="<?= $e($values['bundle_path']) ?>" placeholder="/var/www/html/import/caravan-site.zip" aria-label="<?= $e(lang('caravan_server_path')) ?>">
+                        </div>
+                    </div>
+                </fieldset>
 
-            <fieldset>
-                <div class="field-instruct">
-                    <label for="media_path"><?= lang('caravan_media_path') ?></label>
-                    <em><?= lang('caravan_media_path_desc') ?></em>
-                </div>
-                <div class="field-control">
-                    <input type="text" id="media_path" name="media_path" value="<?= $e($values['media_path']) ?>" placeholder="/var/www/html/import-media">
-                </div>
-            </fieldset>
+                <fieldset>
+                    <div class="field-instruct">
+                        <label for="media_path"><?= lang('caravan_media_path') ?></label>
+                        <em><?= lang('caravan_media_path_desc') ?></em>
+                    </div>
+                    <div class="field-control">
+                        <input type="text" class="cv-mono" id="media_path" name="media_path" value="<?= $e($values['media_path']) ?>" placeholder="/var/www/html/import-media">
+                    </div>
+                </fieldset>
+            </div>
 
-            <p class="meta-info"><?= lang('caravan_allowed_roots') ?> <code><?= $e(implode(', ', $roots)) ?></code></p>
+            <div>
+                <p class="cv-muted"><?= lang('caravan_allowed_roots') ?></p>
+                <ul class="cv-list cv-muted"><?php foreach ($roots as $root) : ?><li><code><?= $e($root) ?></code></li><?php endforeach; ?></ul>
+            </div>
         </div>
         <div class="panel-footer">
             <div class="form-btns">

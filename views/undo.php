@@ -1,10 +1,10 @@
 <?php $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); ?>
-<div class="panel caravan-undo"
+<div class="panel caravan caravan-undo"
      data-slice-url="<?= $e($sliceUrl) ?>"
      data-csrf="<?= $e(CSRF_TOKEN) ?>"
      data-source="<?= $e($source) ?>"
      data-strings="<?= $e(json_encode($strings)) ?>">
-    <div class="panel-heading"><h3><?= lang('caravan_nav_undo') ?></h3></div>
+    <?php $this->embed('caravan:_partials/header', ['header_title' => lang('caravan_nav_undo'), 'header_context' => $source !== '' ? sprintf($e(lang('caravan_undo_context')), '<code>' . $e($host) . '</code>') : '']); ?>
     <div class="panel-body">
         <?= ee('CP/Alert')->get('caravan') ?>
         <?php if (count($sources) > 1) : ?>
@@ -12,7 +12,6 @@
             <?php foreach ($sources as $s) : ?><a class="button button--small button--default" href="<?= $e($pageUrl . (str_contains($pageUrl, '?') ? '&' : '?') . 'source=' . rawurlencode($s)) ?>"><?= $e($s) ?></a> <?php endforeach; ?></p>
         <?php endif; ?>
         <?php if ($source !== '') : ?>
-            <p><?= sprintf(lang('caravan_undo_intro'), '<b>' . $e($source) . '</b>') ?></p>
             <?php $this->embed('ee:_shared/table', $table); ?>
             <?php if ($hasItems) : ?>
                 <fieldset>

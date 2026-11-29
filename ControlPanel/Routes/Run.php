@@ -22,6 +22,7 @@ class Run extends Page
 
         $this->setBody('run', [
             'job'       => $job,
+            'context'   => $this->jobContext($job),
             'status'    => $job->displayStatus(),
             'phases'    => $job->state()['phases'] ?? [],
             'index'     => (int) ($job->state()['phase_index'] ?? 0),

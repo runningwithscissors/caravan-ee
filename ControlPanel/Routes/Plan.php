@@ -125,6 +125,7 @@ class Plan extends Page
             'templates'    => $templates,
             'warnings'     => \BisonDigital\Caravan\Plan\Warnings::for($plan),
             'job'          => $job,
+            'context'      => $this->jobContext($job),
             'planned'      => $planned,
             'manifest'     => $bundle->manifest(),
             'plan'         => $data,

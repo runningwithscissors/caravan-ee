@@ -1,15 +1,12 @@
-<div class="panel">
-    <div class="panel-heading">
-        <div class="title-bar">
-            <h3 class="title-bar__title"><?= lang('caravan_nav_imports') ?></h3>
-            <div class="title-bar__extra-tools">
-                <a class="button button--primary" href="<?= $newUrl ?>"><?= lang('caravan_nav_new') ?></a>
-            </div>
-        </div>
-    </div>
+<div class="panel caravan">
+    <?php $this->embed('caravan:_partials/header', [
+        'header_title'   => lang('caravan_nav_imports'),
+        'header_context' => sprintf(lang('caravan_imports_context'), '<code>caravan:resume &lt;job&gt;</code>'),
+        'header_actions' => [['label' => lang('caravan_nav_new'), 'url' => $newUrl, 'style' => 'primary']],
+    ]); ?>
     <div class="panel-body">
         <?= ee('CP/Alert')->get('caravan') ?>
-        <p><?= lang('caravan_imports_intro') ?></p>
         <?php $this->embed('ee:_shared/table', $table); ?>
+        <?= $pagination ?? '' ?>
     </div>
 </div>

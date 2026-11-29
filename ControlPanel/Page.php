@@ -20,6 +20,7 @@ abstract class Page extends AbstractRoute
         self::requireAdmin();
         $this->setHeading($heading);
         $this->addBreadcrumb('', CARAVAN_NAME);
+        ee()->cp->load_package_css('caravan'); // css/caravan.css, once per Caravan page
         \BisonDigital\Caravan\Import\Context::bootCli(); // session/cp/auth: present in the CP already; harmless
     }
 
@@ -54,6 +55,24 @@ abstract class Page extends AbstractRoute
         }
 
         return $job;
+    }
+
+    /**
+     * Which job a screen is about, for the workflow-steps partial: source site, bundle file,
+     * created date and status.
+     *
+     * @return array{site: string, bundle: string, created: string, status: string}
+     */
+    protected function jobContext(ImportJob $job): array
+    {
+        $row = ee()->db->select('source_site, bundle_path, created_at')->where('job_id', $job->id())->get(CARAVAN_TABLE_PREFIX . 'jobs')->row_array() ?: [];
+
+        return [
+            'site'    => (string) (parse_url((string) ($row['source_site'] ?? ''), PHP_URL_HOST) ?: ($row['source_site'] ?? '')),
+            'bundle'  => basename((string) ($row['bundle_path'] ?? $job->bundlePath())),
+            'created' => ! empty($row['created_at']) ? ee()->localize->human_time((int) $row['created_at']) : '',
+            'status'  => $job->displayStatus(),
+        ];
     }
 
     protected function alert(string $type, string $title, string $body = ''): void

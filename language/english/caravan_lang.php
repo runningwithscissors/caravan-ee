@@ -10,8 +10,24 @@ $lang = [
     'caravan_nav_redirects' => 'Redirects',
     'caravan_nav_undo'      => 'Undo an import',
 
+    // Workflow steps and job context
+    'caravan_steps_label'   => 'Import steps',
+    'caravan_step_bundle'   => 'Bundle',
+    'caravan_step_plan'     => 'Plan',
+    'caravan_step_run'      => 'Run',
+    'caravan_step_report'   => 'Report',
+    'caravan_step_done'     => 'done',
+    'caravan_job_site'      => 'Site',
+    'caravan_job_bundle'    => 'Bundle',
+    'caravan_job_created'   => 'Created',
+    'caravan_job_status'    => 'Status',
+    'caravan_downloads'     => 'Downloads',
+    'caravan_download_csv'      => 'CSV',
+    'caravan_download_nginx'    => 'nginx rules',
+    'caravan_download_htaccess' => 'Apache .htaccess',
+
     // Imports list
-    'caravan_imports_intro' => 'Each import runs in short slices while its page is open. Close the page and the import pauses; resume it here or with <code>php system/ee/eecli.php caravan:resume &lt;job&gt;</code>.',
+    'caravan_imports_context' => 'Paused imports resume here or with %s.',
     'caravan_no_imports'    => 'No imports yet.',
     'caravan_col_started'   => 'Started',
     'caravan_col_by'        => 'By',
@@ -33,7 +49,7 @@ $lang = [
     'caravan_job_not_found'   => 'That import job does not exist.',
 
     // New import
-    'caravan_start_intro'      => 'Choose a bundle exported by Caravan for WordPress and the folder holding a copy of the WordPress uploads. The bundle is verified and a plan is drafted for you to review; nothing is imported yet.',
+    'caravan_start_context'    => 'Caravan checks the bundle and drafts a plan; nothing is imported yet.',
     'caravan_bundle'           => 'Bundle',
     'caravan_bundle_desc'      => 'Upload the .zip exported from WordPress (up to %s on this server), or give its path on this server for larger bundles.',
     'caravan_upload'           => 'Upload',
@@ -140,7 +156,7 @@ $lang = [
 
     // Run
     'caravan_run_title'        => 'Import',
-    'caravan_run_intro'        => 'Keep this page open while the import runs. If you close it, the import pauses and can be resumed.',
+    'caravan_run_context'      => 'Keep this page open; closing it pauses the import.',
     'caravan_running'          => 'Importing…',
     'caravan_finished'         => 'Import finished.',
     'caravan_failed'           => 'The import stopped with an error:',
@@ -149,7 +165,7 @@ $lang = [
     'caravan_no_report'        => 'This import has no report yet.',
 
     // Redirects
-    'caravan_redirects_intro'  => 'Redirects from old WordPress URLs, served by Caravan. Download them as nginx or Apache rules to serve them from the web server instead (then Caravan can be uninstalled).',
+    'caravan_redirects_context'=> 'Served by Caravan. Download them as server rules to serve them from nginx or Apache instead.',
     'caravan_redirects_off'    => 'Serving is switched off ($config[\'caravan_redirects\'] = \'n\').',
     'caravan_no_redirects'     => 'No redirects.',
     'caravan_col_old'          => 'Old URL',
@@ -164,7 +180,7 @@ $lang = [
 
     // Undo
     'caravan_choose_source'    => 'Choose the source site:',
-    'caravan_undo_intro'       => 'Everything imported from %s that Caravan created will be deleted: entries, files, categories, members it created, channels, fields, statuses and redirects. Things it only reused are kept.',
+    'caravan_undo_context'     => 'Removes what Caravan created from %s. Anything it only reused is kept.',
     'caravan_col_kind'         => 'Kind',
     'caravan_col_delete'       => 'Delete',
     'caravan_col_keep'         => 'Keep (reused)',

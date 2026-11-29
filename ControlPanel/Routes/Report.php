@@ -27,7 +27,8 @@ class Report extends Page
         }
 
         $this->setBody('report', [
-            'job'   => $job,
+            'job'     => $job,
+            'context' => $this->jobContext($job),
             'html'  => $html,
             'files' => $files,
         ]);
