@@ -134,6 +134,28 @@ final class StarterTemplates
         }
     }
 
+    /**
+     * Structure's nav lists the whole tree; the site's own top-level pages (ones this import did
+     * not create) have their own templates or none, so the starter menu leaves them out.
+     */
+    private function navExclude(): string
+    {
+        $ours = [];
+        foreach ($this->ctx->map->rows('entry') as $r) {
+            $ours[$r['ee_id']] = true;
+        }
+        $ids = [];
+        $rows = ee()->db->select('entry_id')->where('parent_id', 0)->where('entry_id >', 0)->where('site_id', $this->ctx->siteId)
+            ->order_by('lft')->get('structure')->result_array();
+        foreach ($rows as $r) {
+            if (! isset($ours[(int) $r['entry_id']])) {
+                $ids[] = (int) $r['entry_id'];
+            }
+        }
+
+        return $ids ? ' exclude="' . implode('|', $ids) . '"' : '';
+    }
+
     /** @return array<string, array{0: string, 1: ?string}> name → [template data, route] */
     private function sources(array $layout): array
     {
@@ -141,7 +163,7 @@ final class StarterTemplates
         $structureOn = ! empty($this->ctx->plan->get('structure')['enabled']) && StructureTree::available();
         $out = [];
         $out['_layout'] = [self::fill('_layout', [
-            'MAIN_NAV'   => $structureOn ? '<nav>{exp:structure:nav max_depth="2" show_depth="2" current_class="here"}</nav>' : '',
+            'MAIN_NAV'   => $structureOn ? '<nav>{exp:structure:nav max_depth="2" show_depth="2" current_class="here"' . $this->navExclude() . '}</nav>' : '',
             'FOOTER_NAV' => $layout['layout_footer'] ? '<nav>{' . $layout['layout_footer'] . '}</nav>' : '',
         ]), null];
         if ($layout['page']) {
