@@ -379,6 +379,10 @@ for u in $(x php $CK caravan-pages) $(x php $CK route-urls service services); do
   n=$((n+1)); page=$(curl -sk "$U$u" | tr -d '\n'); code=$(curl -sk -o /dev/null -w '%{http_code}' "$U$u")
   [[ "$code" == 200 && "$page" == *"<h1>"* && "$page" == *'<header class="site">'*'<nav><ul'* ]] || fails="$fails $u:$code"
 done
+# A channel list's later pages are the list, not an entry called "P20"; an unknown entry is a 404.
+list=$(x php $CK route-urls service services | tr ' ' '\n' | sed -n 1p | cut -d/ -f2)
+lp=$(curl -sk -w 'HTTP:%{http_code}' "$U/$list/P20"); lmiss=$(curl -sk -o /dev/null -w '%{http_code}' "$U/$list/no-such-entry")
+[[ "$lp" == *'<div class="listing">'*"HTTP:200" && "$lmiss" == 404 ]] || fails="$fails /$list/P20:${lp##*HTTP:} /$list/no-such-entry:$lmiss"
 snip=$(q "SELECT snippet_name FROM exp_snippets WHERE snippet_name LIKE 'caravan_menu_%' ORDER BY snippet_name" | tr '\n' ' ')
 footer=$(curl -sk "$U$first" | tr -d '\n' | grep -o '<footer class="site">.*</footer>' | grep -c '<nav> *<ul> *<li><a ')
 [[ "$out" == *"Import finished"* && "$out" == *"Entries: "* && "$out" != *'{"'* && $n -gt 40 && -z "$fails" && -n "$snip" && "$footer" == 1 ]] && r PASS "into a site with no templates: every Structure page, every post (listed under Blog) and every service (template route, Strict URLs on) returns 200 with the main menu; the footer menu snippet is on the page; the CLI summary is sentences" "$n URLs fetched; snippets: $snip" || r FAIL "starter templates render" "n=$n fails=[$(echo $fails | cut -c1-300)] snippets=[$snip] footer=$footer $(echo "$out" | grep -iE 'failed|error' | head -2)"

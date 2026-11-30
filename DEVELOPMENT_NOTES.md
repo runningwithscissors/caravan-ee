@@ -238,3 +238,10 @@ verification; results recorded under "Browser checks" below.
   phase records × a rough per-record cost (entries 1, references 0.1, SEO 0.06…; timed on that
   run), and record-less phases about 2% each. Jobs from before fall back to equal steps.
 - Same run afterwards: 24%, 43%, 65%, 89%, 100% at 19, 31, 41, 51, 53 seconds.
+
+## Channel lists, page 2 (2026-11-30)
+- `/{prefix}/P20` went to the entry template and was a 404. The list's pages now have their own
+  template and route, `{prefix}_pages` at `/{prefix}/{page:pagination}`, and the entry route has
+  order 1 so it is tried after. (One route for both, `/{prefix}{page:regex[…]}`, does not work:
+  EE drops the rule's `?` and makes the whole route optional.)
+- `index.php` in `{path=}` links is EE's `site_index` setting, not the templates.
