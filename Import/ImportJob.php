@@ -67,6 +67,7 @@ final class ImportJob
             'plan_hash'   => $plan->hash(),
             'options'     => $options,
             'phases'      => $phases,
+            'counts'      => (array) ($bundle->manifest()['counts'] ?? []), // for the progress bar's weights
             'phase_index' => 0,
             'offset'      => 0,
             'report'      => [],
@@ -155,6 +156,49 @@ final class ImportJob
         }
 
         return array_merge(array_merge(...array_values($groups)), ['report']);
+    }
+
+    /** Rough cost of one record, per phase kind, relative to saving an entry (timed on 2,000 posts). */
+    private const RECORD_COST = [
+        'entries' => 1.0, 'media' => 1.0, 'members' => 0.3, 'comments' => 0.3, 'categories' => 0.2,
+        'category_parents' => 0.05, 'references' => 0.1, 'seo' => 0.06, 'redirects' => 0.05, 'redirects_media' => 0.05,
+    ];
+
+    /**
+     * Each phase's share of the work, so the progress bar moves with the records rather than the
+     * number of steps. Phases without records (set-up, templates, the report) get a small fixed
+     * share. Without the bundle's counts (a job created before they were kept), every phase weighs the same.
+     *
+     * @return float[] one weight per phase, summing to 1
+     */
+    public static function weights(array $phases, array $counts): array
+    {
+        if (! $phases) {
+            return [];
+        }
+        if (! $counts) {
+            return array_fill(0, count($phases), 1 / count($phases));
+        }
+        $records = [];
+        $sum = 0.0;
+        foreach ($phases as $i => $phase) {
+            [$kind, $type] = array_pad(explode(':', (string) $phase, 2), 2, null);
+            $n = match ($kind) {
+                'entries', 'references', 'seo', 'redirects' => (int) ($counts['content'][$type] ?? 0),
+                'members' => (int) ($counts['users'] ?? 0),
+                'categories', 'category_parents' => (int) ($counts['terms'] ?? 0),
+                'media', 'redirects_media' => (int) ($counts['media'] ?? 0),
+                'comments' => (int) ($counts['comments'] ?? 0),
+                default => null,
+            };
+            $records[$i] = $n === null ? null : $n * (self::RECORD_COST[$kind] ?? 0.1);
+            $sum += (float) $records[$i];
+        }
+        $fixed = max(1.0, $sum * 0.02); // set-up, templates, menus, report: about 2% each
+        $w = array_map(fn ($r) => $r === null ? ($fixed) : max($r, $fixed / 10), $records);
+        $total = array_sum($w);
+
+        return array_map(fn ($x) => round($x / $total, 5), $w);
     }
 
     public function id(): string

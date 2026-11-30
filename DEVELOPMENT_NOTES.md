@@ -221,7 +221,8 @@ verification; results recorded under "Browser checks" below.
   the report) and 1 is a real category archive (`/category/company-news/team-community/`).
 - `Import/TermArchives.php`: per public, imported taxonomy, the archive base from its terms'
   links and the deepest nesting (capped at 4). Starter templates `archive_{base}[_N]`, routes
-  `/{base}/{p1}/…/{cat}` with every segment required (an EE route segment can't hold a slash),
+  `/{base}/{p1}/…/{cat}/{page:pagination}` (an EE route segment can't hold a slash; the first
+  version had no page segment, so page 2 was a 404),
   `{exp:channel:category_heading category_url_title="{segment:cat}"}` around the entries, 404 for
   an unknown category. The middle segments are not checked against the category's parents.
 - LinkRewriter and MenuReport send term links to `TermArchives::path()`, built from the EE
@@ -229,3 +230,11 @@ verification; results recorded under "Browser checks" below.
 - Acceptance section 19: `/category/block/`, `/category/parent/child-1/child-2/`, `/tag/content-2/`
   render with entries, an unknown category 404s, and no archive link is left in the report.
 
+
+## Progress bar weighted by records (2026-11-30)
+- Watched the 2,000-post bundle in the CP: the in-step count works ("600 of 2,059"), but the bar
+  gave every step the same share, so it sat near 40% while posts imported and jumped to 100%.
+- Jobs now keep the bundle's manifest counts (`state.counts`); `ImportJob::weights()` gives each
+  phase records × a rough per-record cost (entries 1, references 0.1, SEO 0.06…; timed on that
+  run), and record-less phases about 2% each. Jobs from before fall back to equal steps.
+- Same run afterwards: 24%, 43%, 65%, 89%, 100% at 19, 31, 41, 51, 53 seconds.

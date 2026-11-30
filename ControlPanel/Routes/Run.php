@@ -33,6 +33,7 @@ class Run extends Page
             'context'   => $this->jobContext($job),
             'status'    => $job->displayStatus(),
             'phases'    => $phases,
+            'weights'   => \BisonDigital\Caravan\Import\ImportJob::weights($phases, (array) ($job->state()['counts'] ?? [])),
             'index'     => (int) ($job->state()['phase_index'] ?? 0),
             'sliceUrl'  => $this->link('slice/' . $job->id()),
             'reportUrl' => $this->link('report/' . $job->id()),

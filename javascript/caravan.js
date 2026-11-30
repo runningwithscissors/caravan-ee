@@ -63,6 +63,7 @@
     var run = document.querySelector('.caravan-run');
     if (run) {
         var s = JSON.parse(run.getAttribute('data-strings'));
+        var weights = JSON.parse(run.getAttribute('data-weights') || '[]');
         var live = run.querySelector('.cv-run-live');
         var bar = run.querySelector('.progress-bar .progress');
         var start = run.querySelector('.caravan-start');
@@ -104,9 +105,14 @@
                 var state = finished || i < d.phase_index ? 'done' : (i === d.phase_index ? (d.status === 'failed' ? 'failed' : 'current') : 'pending');
                 setStep(items[i], state, state === 'current' ? count : '');
             }
-            var total = items.length || 1;
+            // Each step's share of the work (records, not steps: see ImportJob::weights).
             var within = !finished && d.total ? Math.min(1, d.done / d.total) : 0;
-            bar.style.width = Math.round(100 * (finished ? total : d.phase_index + within) / total) + '%';
+            var share = 0;
+            for (var w = 0; w < items.length; w++) {
+                var weight = weights[w] !== undefined ? weights[w] : 1 / items.length;
+                share += w < d.phase_index ? weight : (w === d.phase_index ? weight * within : 0);
+            }
+            bar.style.width = Math.round(100 * (finished ? 1 : Math.min(1, share))) + '%';
             summaryList.textContent = '';
             (d.summary || []).forEach(function (line) {
                 var li = document.createElement('li');

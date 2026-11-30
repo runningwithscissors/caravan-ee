@@ -11,6 +11,7 @@ $icons = ['done' => 'fa-check-circle', 'current' => 'fa-arrow-circle-right', 'fa
      data-report-url="<?= $e($reportUrl) ?>"
      data-csrf="<?= $e(CSRF_TOKEN) ?>"
      data-status="<?= $e($status) ?>"
+     data-weights="<?= $e(json_encode($weights)) ?>"
      data-strings="<?= $e(json_encode($strings)) ?>">
     <?php $this->embed('caravan:_partials/header', ['header_title' => lang('caravan_run_title'), 'header_context' => $finished ? '' : $e(lang('caravan_run_context'))]); ?>
     <div class="panel-body">
@@ -30,7 +31,7 @@ $icons = ['done' => 'fa-check-circle', 'current' => 'fa-arrow-circle-right', 'fa
 
         <div class="cv-run-progress">
             <p class="cv-run-live" aria-live="polite"><?= $e(lang('caravan_status_' . $status)) ?></p>
-            <div class="progress-bar"><div class="progress" style="width: <?= $phases ? (int) round(100 * ($finished ? count($phases) : min($index, count($phases))) / count($phases)) : 0 ?>%"></div></div>
+            <div class="progress-bar"><div class="progress" style="width: <?= $finished ? 100 : (int) round(100 * array_sum(array_slice($weights, 0, $index))) ?>%"></div></div>
         </div>
 
         <ol class="cv-run-steps">
