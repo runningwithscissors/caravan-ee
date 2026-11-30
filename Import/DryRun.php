@@ -133,18 +133,7 @@ final class DryRun
         if (StarterTemplates::enabled($this->plan)) {
             $layout = StarterTemplates::layout($this->plan, $this->bundle);
             $groupId = (int) $ctx->map->eeId('template_group', 'starter');
-            $names = array_map(function ($n) use ($layout) {
-                foreach ($layout['routed'] as $prefix => $c) {
-                    if ($n === $prefix) {
-                        return "{$n} (/{$prefix})";
-                    }
-                    if ($n === $prefix . '_entry') {
-                        return "{$n} (/{$prefix}/{url_title})";
-                    }
-                }
-
-                return $n;
-            }, $layout['templates']);
+            $names = array_map(fn ($n) => isset($layout['routes'][$n]) ? "{$n} ({$layout['routes'][$n]})" : $n, $layout['templates']);
             $lines = [sprintf('Template group %s (%s): %s', $layout['group'], $groupId ? 'Caravan\'s, updated where nobody has edited it' : 'new' . (! empty($this->plan->get('templates')['make_default']) ? ', the site\'s default group' : ''), implode(', ', $names))];
             if ($layout['none']) {
                 $lines[] = 'No starter template for: ' . implode(', ', $layout['none']) . ' (their URL pattern needs one of your own)';

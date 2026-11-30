@@ -119,7 +119,11 @@ final class MenuReport
                 $new = '/';
                 break;
             case 'term':
-                $flags[] = 'category archive: needs a template';
+                // The starter archive template's URL (TermArchives), as for links in content.
+                [$new, $why] = $i['url'] ? $this->links->resolve((string) $i['url']) : [null, 'no URL'];
+                if ($new === null) {
+                    $flags[] = 'category archive: ' . ($why ?? 'needs a template');
+                }
                 break;
             case 'archive':
                 $flags[] = 'post type archive: needs a template';

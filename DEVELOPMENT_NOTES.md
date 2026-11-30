@@ -214,3 +214,18 @@ verification; results recorded under "Browser checks" below.
   root, caravan.css linked once) that runs when `CARAVAN_CP_COOKIE` holds a CP session's cookies
   and reports INFO otherwise. The static check was tested against a file with an unscoped
   selector and hard-coded colours: it reports them.
+
+## Term archives (2026-11-29)
+- Landscaping crawl: of 7 links to the old site left unchanged, 6 (`/garden-tips/fall/`…) are
+  broken in WordPress too (WordPress 301s them to a post with a similar slug; they stay listed in
+  the report) and 1 is a real category archive (`/category/company-news/team-community/`).
+- `Import/TermArchives.php`: per public, imported taxonomy, the archive base from its terms'
+  links and the deepest nesting (capped at 4). Starter templates `archive_{base}[_N]`, routes
+  `/{base}/{p1}/…/{cat}` with every segment required (an EE route segment can't hold a slash),
+  `{exp:channel:category_heading category_url_title="{segment:cat}"}` around the entries, 404 for
+  an unknown category. The middle segments are not checked against the category's parents.
+- LinkRewriter and MenuReport send term links to `TermArchives::path()`, built from the EE
+  categories' URL titles (so a slug EE had to change still matches the route).
+- Acceptance section 19: `/category/block/`, `/category/parent/child-1/child-2/`, `/tag/content-2/`
+  render with entries, an unknown category 404s, and no archive link is left in the report.
+

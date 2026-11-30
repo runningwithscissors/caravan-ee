@@ -11,7 +11,8 @@ namespace BisonDigital\Caravan\Import;
  * site-relative path, keeping ?query and #fragment. The site root stays "/".
  *
  * Left unchanged, and listed in the report with the reason: links to entries that were not
- * imported or are not published, term archives, attachment pages (the 1.0 bundle has no
+ * imported or are not published, term archives without a starter archive template
+ * (TermArchives), attachment pages (the 1.0 bundle has no
  * attachment-page URLs), feeds and wp-admin.
  *
  * Only top-level RTE fields are rewritten; the hidden *_wp_raw and *_builder_html fields keep
@@ -26,7 +27,7 @@ final class LinkRewriter
     /** @var array<string, array{type: string, e: array}>|null old path → entry */
     private static ?array $byPath = null;
     private static string $builtFor = '';
-    /** @var array<string, string> term archive path → taxonomy */
+    /** @var array<string, array{0: string, 1: int}> term archive path → [taxonomy, term ID] */
     private static array $terms = [];
     /** @var array<string, int> attachment page path → WordPress media ID */
     private static array $attachments = [];
@@ -127,7 +128,10 @@ final class LinkRewriter
         }
         if ($target === null) {
             if (isset(self::$terms[$path])) {
-                return [null, self::$terms[$path] . ' archive page'];
+                [$taxonomy, $termId] = self::$terms[$path];
+                [$archive, $why] = TermArchives::path($this->ctx, $taxonomy, $termId);
+
+                return $archive !== null ? [$archive . $tail, null] : [null, "{$taxonomy} archive page: {$why}"];
             }
             // Attachment pages live under their parent's URL: /parent/image/ or /parent/attachment/image/.
             $parent = preg_replace('#(/attachment)?/[^/]+$#', '', $path);
@@ -195,7 +199,7 @@ final class LinkRewriter
         $cursor = $this->ctx->bundle->cursor('terms.ndjson');
         while (($t = $cursor->next()) !== null) {
             if (! empty($t['link'])) {
-                self::$terms['/' . trim(rawurldecode((string) parse_url($t['link'], PHP_URL_PATH)), '/')] = (string) $t['taxonomy'];
+                self::$terms['/' . trim(rawurldecode((string) parse_url($t['link'], PHP_URL_PATH)), '/')] = [(string) $t['taxonomy'], (int) $t['id']];
             }
         }
         $cursor->close();

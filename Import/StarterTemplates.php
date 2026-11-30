@@ -17,6 +17,8 @@ use BisonDigital\Caravan\Plan\Plan;
  * - two per channel at /{prefix}/{url_title}: `{prefix}` lists it at /{prefix} and
  *   `{prefix}_entry` shows each entry, through template routes, so they work whatever the
  *   Strict URLs setting
+ * - `archive_{base}` (and `_2`, `_3`… per depth) category and tag archives at their WordPress
+ *   URLs, /category/{parent}/{category} (see TermArchives)
  *
  * Created through EE's models, never raw SQL (EE writes the files and caches). Each template's
  * hash is kept in the identity map: a template someone has edited since is never updated or
@@ -41,7 +43,7 @@ final class StarterTemplates
     /**
      * What the plan gives a template for, worked out from the plan alone (dry run and import agree).
      *
-     * @return array{group: string, page: bool, entry: string[], root: string[], routed: array<string, array>, layout_footer: ?string, templates: string[], none: string[]}
+     * @return array{group: string, page: bool, entry: string[], root: string[], routed: array<string, array>, archives: array<string, array>, layout_footer: ?string, templates: string[], routes: array<string, string>, none: string[]}
      */
     public static function layout(Plan $plan, ?BundleReader $bundle = null): array
     {
@@ -49,7 +51,7 @@ final class StarterTemplates
         $structureOn = ! empty($structure['enabled']) && StructureTree::available();
         $pages = $structureOn ? (array) ($structure['page_channels'] ?? []) : [];
         $listed = $structureOn ? array_keys((array) ($structure['listings'] ?? [])) : [];
-        $out = ['group' => (string) (((array) $plan->get('templates', []))['group'] ?? 'site'), 'page' => (bool) $pages, 'entry' => [], 'root' => [], 'routed' => [], 'layout_footer' => null, 'none' => []];
+        $out = ['group' => (string) (((array) $plan->get('templates', []))['group'] ?? 'site'), 'page' => (bool) $pages, 'entry' => [], 'root' => [], 'routed' => [], 'archives' => [], 'layout_footer' => null, 'none' => [], 'pages' => $pages, 'listed' => $listed];
         foreach ($plan->channels() as $c) {
             if (in_array($c['post_type'], $pages, true)) {
                 continue;
@@ -66,6 +68,7 @@ final class StarterTemplates
             }
         }
         if ($bundle) {
+            $out['archives'] = TermArchives::planned($plan, $bundle);
             foreach (MenuSnippets::planned($plan, $bundle) as $s) {
                 if (in_array('footer', array_map('strtolower', (array) $s['locations']), true) || str_contains(strtolower((string) $s['menu']), 'footer')) {
                     $out['layout_footer'] = $s['name'];
@@ -83,11 +86,21 @@ final class StarterTemplates
         if ($out['root'] && ! empty(((array) $plan->get('templates', []))['make_default'])) {
             $names[] = 'index';
         }
+        $routes = [];
         foreach (array_keys($out['routed']) as $prefix) {
             $names[] = self::routedName($prefix);
             $names[] = self::routedName($prefix) . '_entry';
+            $routes[self::routedName($prefix)] = '/' . $prefix;
+            $routes[self::routedName($prefix) . '_entry'] = '/' . $prefix . '/{url_title}';
+        }
+        foreach ($out['archives'] as $a) {
+            for ($d = 1; $d <= $a['depth']; $d++) {
+                $names[] = $n = TermArchives::templateName($a['base'], $d);
+                $routes[$n] = TermArchives::route($a['base'], $d);
+            }
         }
         $out['templates'] = $names;
+        $out['routes'] = $routes;
 
         return $out;
     }
@@ -110,8 +123,8 @@ final class StarterTemplates
             return;
         }
         $sources = $this->sources($layout);
-        foreach ($sources as $name => [$data, $route]) {
-            $this->write($group, $name, $data, $route);
+        foreach ($sources as $name => $src) {
+            $this->write($group, $name, $src[0], $src[1], $src[2] ?? false);
         }
         // Starter templates the plan no longer needs (re-import after a plan change).
         $stale = array_filter($this->ctx->map->rows('template'), fn ($r) => ! isset($sources[$r['source_id']]));
@@ -201,8 +214,59 @@ final class StarterTemplates
             $out[self::routedName($prefix)] = [self::fill('channel-list', $values), '/' . $prefix];
             $out[self::routedName($prefix) . '_entry'] = [self::fill('channel-entry', $values), '/' . $prefix . '/{url_title}'];
         }
+        foreach ($layout['archives'] as $a) {
+            $groupId = (int) $this->ctx->map->eeId('taxonomy', $a['taxonomy']);
+            $names = array_values(array_filter(array_map(fn ($t) => $this->ctx->plan->channel($t)['name'] ?? null, $a['channels'])));
+            if (! $groupId || ! $names) {
+                continue;
+            }
+            for ($d = 1; $d <= $a['depth']; $d++) {
+                $route = TermArchives::route($a['base'], $d);
+                // Every segment required: /category/{p1}/{cat} must not also answer /category/{cat}.
+                $out[TermArchives::templateName($a['base'], $d)] = [self::fill('term-archive', [
+                    'TAX_TITLE' => $a['title'],
+                    'ROUTE'     => $route,
+                    'GROUP'     => $group,
+                    'CHANNELS'  => implode('|', $names),
+                    'CAT_GROUP' => $groupId,
+                    'ITEM'      => $this->archiveItem($a['channels'], $layout),
+                ]), $route, true];
+            }
+        }
 
         return $out;
+    }
+
+    /** One entry in an archive list: its title linked to wherever the starter templates show it. */
+    private function archiveItem(array $types, array $layout): string
+    {
+        $item = function (string $type) use ($layout): string {
+            $c = $this->ctx->plan->channel($type);
+            $pattern = (string) ($c['url_pattern'] ?? '');
+            $prefix = preg_match('#^/([a-z0-9][a-z0-9_-]*)/\{url_title\}$#i', $pattern, $m) ? strtolower($m[1]) : null;
+            $href = match (true) {
+                in_array($type, $layout['pages'], true), in_array($type, $layout['listed'], true) => '{page_url}',
+                $prefix !== null && isset($layout['routed'][$prefix]) && $layout['routed'][$prefix]['post_type'] === $type => "{path='{$prefix}/{url_title}'}",
+                in_array($type, $layout['root'], true) && in_array('index', $layout['templates'], true) => "{path='{url_title}'}",
+                default => null,
+            };
+            $lines = [$href ? '<h2><a href="' . $href . '">{title}</a></h2>' : '<h2>{title}</h2>', '<p class="meta">{entry_date format="%F %j, %Y"}</p>'];
+            if ($f = $this->field($type, 'excerpt')) {
+                $lines[] = '{' . $f . '}';
+            }
+
+            return implode("\n", $lines);
+        };
+        if (count($types) === 1) {
+            return $item($types[0]);
+        }
+        $out = [];
+        foreach ($types as $type) {
+            $name = $this->ctx->plan->channel($type)['name'] ?? $type;
+            $out[] = '{if channel_short_name == "' . $name . '"}' . "\n" . $item($type) . "\n{/if}";
+        }
+
+        return implode("\n", $out);
     }
 
     private static function routedName(string $prefix): string
@@ -305,7 +369,7 @@ final class StarterTemplates
         return $g;
     }
 
-    private function write($group, string $name, string $data, ?string $route): void
+    private function write($group, string $name, string $data, ?string $route, bool $required = false): void
     {
         $where = $group->group_name . '/' . $name;
         $id = (int) $this->ctx->map->eeId('template', $name);
@@ -322,7 +386,7 @@ final class StarterTemplates
 
                 return;
             }
-            $this->route($t, $route, $where);
+            $this->route($t, $route, $where, $required);
             if ($t->template_data === $data) {
                 return;
             }
@@ -357,16 +421,16 @@ final class StarterTemplates
             return;
         }
         $t->save();
-        $this->route($t, $route, $where);
+        $this->route($t, $route, $where, $required);
         $this->ctx->map->record('template', $name, 'template', (int) $t->template_id, true, ['hash' => md5($data), 'group' => $group->group_name]);
         $this->ctx->report->count('templates', 'starter templates created');
     }
 
     /** Give a starter template its route (or none), replacing a different one. */
-    private function route($t, ?string $route, string $where): void
+    private function route($t, ?string $route, string $where, bool $required = false): void
     {
         $r = ee('Model')->get('TemplateRoute')->filter('template_id', $t->template_id)->first();
-        if ($r && $r->route === $route) {
+        if ($r && $r->route === $route && (bool) $r->route_required === $required) {
             return;
         }
         if ($r) {
@@ -375,7 +439,7 @@ final class StarterTemplates
         if ($route === null) {
             return;
         }
-        $r = ee('Model')->make('TemplateRoute', ['template_id' => $t->template_id, 'route' => $route, 'route_required' => false, 'order' => 0]);
+        $r = ee('Model')->make('TemplateRoute', ['template_id' => $t->template_id, 'route' => $route, 'route_required' => $required, 'order' => 0]);
         $rv = $r->validate();
         if ($rv->isValid()) {
             $r->save();

@@ -1,0 +1,16 @@
+{!-- [[TAX_TITLE]] archive at [[ROUTE]] (template route; written by Caravan). --}
+{layout="[[GROUP]]/_layout"}
+{exp:channel:category_heading channel="[[CHANNELS]]" category_group="[[CAT_GROUP]]" category_url_title="{segment:cat}"}
+{if no_results}{redirect="404"}{/if}
+{layout:set name="title"}{category_name}{/layout:set}
+<h1>{category_name}</h1>
+{if category_description}<p>{category_description}</p>{/if}
+<div class="listing">
+{exp:channel:entries channel="[[CHANNELS]]" category="{category_id}" dynamic="no" limit="20" paginate="bottom" disable="member_data"}
+<article>
+[[ITEM]]
+</article>
+{paginate}<p>{if previous_page}<a href="{auto_path}">Newer</a>{/if} {if next_page}<a href="{auto_path}">Older</a>{/if}</p>{/paginate}
+{/exp:channel:entries}
+</div>
+{/exp:channel:category_heading}

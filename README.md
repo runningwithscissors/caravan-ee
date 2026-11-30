@@ -105,6 +105,10 @@ EE's models, from `starter/`:
 | `entry` | Entries of a Structure listing (posts under the blog page) |
 | `index` | Entries at `/{url_title}`, as the site's default group index (only when the site had no default group) |
 | `{prefix}`, `{prefix}_entry` | A channel at `/{prefix}/{url_title}`: its list at `/{prefix}` and each entry, through template routes, so they work with Strict URLs on |
+| `archive_{base}`, `archive_{base}_2`… | Category and tag archives at their WordPress URLs (`/category/garden-tips/fall/`, `/tag/mulch/`): one template per level of nesting, up to 4, through template routes. Each lists the category's entries, linked to where the starter templates show them. Only for public taxonomies imported into a category group; the base comes from the terms' WordPress links |
+
+Links in content and menu items that point at a term archive are rewritten to its new URL, which
+is WordPress's own path, so archives need no redirects.
 
 They are a starting point to edit or replace. Caravan keeps a hash of each: re-import updates
 a starter template (and removes ones the plan no longer needs) and undo deletes it only while

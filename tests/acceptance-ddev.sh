@@ -383,6 +383,17 @@ snip=$(q "SELECT snippet_name FROM exp_snippets WHERE snippet_name LIKE 'caravan
 footer=$(curl -sk "$U$first" | tr -d '\n' | grep -o '<footer class="site">.*</footer>' | grep -c '<nav> *<ul> *<li><a ')
 [[ "$out" == *"Import finished"* && "$out" == *"Entries: "* && "$out" != *'{"'* && $n -gt 40 && -z "$fails" && -n "$snip" && "$footer" == 1 ]] && r PASS "into a site with no templates: every Structure page, every post (listed under Blog) and every service (template route, Strict URLs on) returns 200 with the main menu; the footer menu snippet is on the page; the CLI summary is sentences" "$n URLs fetched; snippets: $snip" || r FAIL "starter templates render" "n=$n fails=[$(echo $fails | cut -c1-300)] snippets=[$snip] footer=$footer $(echo "$out" | grep -iE 'failed|error' | head -2)"
 
+# Category and tag archives at their WordPress URLs (nested three deep in the fixture); links to
+# them in content now point there, so the report lists none as an archive page left unchanged.
+arch_fail=""
+for u in /category/block/ /category/parent/child-1/child-2/ /tag/content-2/; do
+  page=$(curl -sk "$U$u" | tr -d '\n'); code=$(curl -sk -o /dev/null -w '%{http_code}' "$U$u")
+  [[ "$code" == 200 && "$page" == *"<h1>"* && "$page" == *'<article>'*'<h2><a href="'* ]] || arch_fail="$arch_fail $u:$code"
+done
+arch_miss=$(curl -sk -o /dev/null -w '%{http_code}' "$U/category/no-such-category/")
+arch_left=$(x "grep -c 'category archive page' $C/system/user/cache/caravan/jobs/$J/report.md")
+[[ -z "$arch_fail" && "$arch_miss" == 404 && "$arch_left" == 0 && "$dry" == *"archive_category_3 (/category/{p1}/{p2}/{cat})"* && "$dry" == *"archive_tag (/tag/{cat})"* ]] && r PASS "category and tag archives answer at their WordPress URLs (three levels deep) and list their entries; an unknown category is a 404; content links to archives are rewritten, none left in the report" "/category/block/, /category/parent/child-1/child-2/, /tag/content-2/ → 200" || r FAIL "term archives" "fails=[$arch_fail] unknown=$arch_miss left in report=$arch_left $(echo "$dry" | grep -o 'archive_[^,]*' | tr '\n' ' ')"
+
 TPL=$C/system/user/templates/default_site/$G.group
 x "printf '\n<!-- edited -->\n' >> $TPL/page.html"
 curl -sk -o /dev/null "$U/"
