@@ -390,9 +390,15 @@ for u in /category/block/ /category/parent/child-1/child-2/ /tag/content-2/; do
   page=$(curl -sk "$U$u" | tr -d '\n'); code=$(curl -sk -o /dev/null -w '%{http_code}' "$U$u")
   [[ "$code" == 200 && "$page" == *"<h1>"* && "$page" == *'<article>'*'<h2><a href="'* ]] || arch_fail="$arch_fail $u:$code"
 done
+# Page 2 is linked from page 1, answers, and shows other entries.
+arch_t() { curl -sk "$U$1" | grep -o '<h2><a href="[^"]*"' | sort; }
+arch_next=$(curl -sk "$U/category/classic/" | grep -c 'category/classic/P20"')
+arch_p1=$(arch_t /category/classic/); arch_p2=$(arch_t /category/classic/P20)
+arch_same=$(comm -12 <(echo "$arch_p1") <(echo "$arch_p2") | wc -l | tr -d ' ')
+[[ "$arch_next" -ge 1 && -n "$arch_p1" && -n "$arch_p2" && "$arch_same" == 0 ]] || arch_fail="$arch_fail page2(next=$arch_next same=$arch_same)"
 arch_miss=$(curl -sk -o /dev/null -w '%{http_code}' "$U/category/no-such-category/")
-arch_left=$(x "grep -c 'category archive page' $C/system/user/cache/caravan/jobs/$J/report.md")
-[[ -z "$arch_fail" && "$arch_miss" == 404 && "$arch_left" == 0 && "$dry" == *"archive_category_3 (/category/{p1}/{p2}/{cat})"* && "$dry" == *"archive_tag (/tag/{cat})"* ]] && r PASS "category and tag archives answer at their WordPress URLs (three levels deep) and list their entries; an unknown category is a 404; content links to archives are rewritten, none left in the report" "/category/block/, /category/parent/child-1/child-2/, /tag/content-2/ → 200" || r FAIL "term archives" "fails=[$arch_fail] unknown=$arch_miss left in report=$arch_left $(echo "$dry" | grep -o 'archive_[^,]*' | tr '\n' ' ')"
+arch_left=$(x "grep -c ' archive page: ' $C/system/user/cache/caravan/jobs/$J/report.md")
+[[ -z "$arch_fail" && "$arch_miss" == 404 && "$arch_left" == 0 && "$dry" == *"archive_category_3 (/category/{p1}/{p2}/{cat}/{page:pagination})"* && "$dry" == *"archive_tag (/tag/{cat}/{page:pagination})"* ]] && r PASS "category and tag archives answer at their WordPress URLs (three levels deep) and list their entries; an unknown category is a 404; content links to archives are rewritten, none left in the report" "/category/block/, /category/parent/child-1/child-2/, /tag/content-2/ → 200" || r FAIL "term archives" "fails=[$arch_fail] unknown=$arch_miss left in report=$arch_left $(echo "$dry" | grep -o 'archive_[^,]*' | tr '\n' ' ')"
 
 TPL=$C/system/user/templates/default_site/$G.group
 x "printf '\n<!-- edited -->\n' >> $TPL/page.html"

@@ -104,7 +104,12 @@ final class TermArchives
         return $depth > 1 ? $name . '_' . $depth : $name;
     }
 
-    /** The template route for one depth: /category/{p1}/{cat}. */
+    /**
+     * The template route for one depth: /category/{p1}/{cat}/{page:pagination}. Optional segments
+     * (route_required off) make only the page number optional. They also make the slash between
+     * {p1} and {cat} optional, so depth 1 must match first: EE orders equal routes by template
+     * name, and archive_category sorts before archive_category_2.
+     */
     public static function route(string $base, int $depth): string
     {
         $segments = [];
@@ -112,6 +117,7 @@ final class TermArchives
             $segments[] = '{p' . $i . '}';
         }
         $segments[] = '{cat}';
+        $segments[] = '{page:pagination}';
 
         return '/' . $base . '/' . implode('/', $segments);
     }

@@ -124,7 +124,7 @@ final class StarterTemplates
         }
         $sources = $this->sources($layout);
         foreach ($sources as $name => $src) {
-            $this->write($group, $name, $src[0], $src[1], $src[2] ?? false);
+            $this->write($group, $name, $src[0], $src[1]);
         }
         // Starter templates the plan no longer needs (re-import after a plan change).
         $stale = array_filter($this->ctx->map->rows('template'), fn ($r) => ! isset($sources[$r['source_id']]));
@@ -222,7 +222,6 @@ final class StarterTemplates
             }
             for ($d = 1; $d <= $a['depth']; $d++) {
                 $route = TermArchives::route($a['base'], $d);
-                // Every segment required: /category/{p1}/{cat} must not also answer /category/{cat}.
                 $out[TermArchives::templateName($a['base'], $d)] = [self::fill('term-archive', [
                     'TAX_TITLE' => $a['title'],
                     'ROUTE'     => $route,
@@ -230,7 +229,7 @@ final class StarterTemplates
                     'CHANNELS'  => implode('|', $names),
                     'CAT_GROUP' => $groupId,
                     'ITEM'      => $this->archiveItem($a['channels'], $layout),
-                ]), $route, true];
+                ]), $route];
             }
         }
 
@@ -369,7 +368,7 @@ final class StarterTemplates
         return $g;
     }
 
-    private function write($group, string $name, string $data, ?string $route, bool $required = false): void
+    private function write($group, string $name, string $data, ?string $route): void
     {
         $where = $group->group_name . '/' . $name;
         $id = (int) $this->ctx->map->eeId('template', $name);
@@ -386,7 +385,7 @@ final class StarterTemplates
 
                 return;
             }
-            $this->route($t, $route, $where, $required);
+            $this->route($t, $route, $where);
             if ($t->template_data === $data) {
                 return;
             }
@@ -421,16 +420,16 @@ final class StarterTemplates
             return;
         }
         $t->save();
-        $this->route($t, $route, $where, $required);
+        $this->route($t, $route, $where);
         $this->ctx->map->record('template', $name, 'template', (int) $t->template_id, true, ['hash' => md5($data), 'group' => $group->group_name]);
         $this->ctx->report->count('templates', 'starter templates created');
     }
 
     /** Give a starter template its route (or none), replacing a different one. */
-    private function route($t, ?string $route, string $where, bool $required = false): void
+    private function route($t, ?string $route, string $where): void
     {
         $r = ee('Model')->get('TemplateRoute')->filter('template_id', $t->template_id)->first();
-        if ($r && $r->route === $route && (bool) $r->route_required === $required) {
+        if ($r && $r->route === $route && ! $r->route_required) {
             return;
         }
         if ($r) {
@@ -439,7 +438,7 @@ final class StarterTemplates
         if ($route === null) {
             return;
         }
-        $r = ee('Model')->make('TemplateRoute', ['template_id' => $t->template_id, 'route' => $route, 'route_required' => $required, 'order' => 0]);
+        $r = ee('Model')->make('TemplateRoute', ['template_id' => $t->template_id, 'route' => $route, 'route_required' => false, 'order' => 0]);
         $rv = $r->validate();
         if ($rv->isValid()) {
             $r->save();
