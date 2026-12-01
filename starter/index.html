@@ -1,0 +1,5 @@
+{!-- The default group's index: the home page when Structure has none, and "page not found" for addresses EE does not know (written by Caravan). --}
+{if segment_1 != ""}{redirect="404"}{/if}
+{layout="[[GROUP]]/_layout"}
+{layout:set name="title"}{site_name}{/layout:set}
+<h1>{site_name}</h1>

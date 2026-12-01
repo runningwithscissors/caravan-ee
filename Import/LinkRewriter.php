@@ -8,7 +8,8 @@ namespace BisonDigital\Caravan\Import;
  * Runs once every entry exists. For each href on the source host (http or https) or
  * site-relative, the path is looked up among every imported entry's final permalink and old
  * slug URLs (the same list redirects use). A match becomes the entry's new URL as a
- * site-relative path, keeping ?query and #fragment. The site root stays "/".
+ * site-relative path, keeping ?query and #fragment. The site root stays "/"; WordPress's query
+ * addresses on it (/?p=12, /?cat=5) are looked up by ID or slug.
  *
  * Left unchanged, and listed in the report with the reason: links to entries that were not
  * imported or are not published, term archives without a starter archive template
@@ -31,6 +32,10 @@ final class LinkRewriter
     private static array $terms = [];
     /** @var array<string, int> attachment page path → WordPress media ID */
     private static array $attachments = [];
+    /** @var array<int, array{type: string, e: array}> WordPress entry ID → entry */
+    private static array $byId = [];
+    /** @var array<string, array<string, int>> taxonomy → slug → term ID */
+    private static array $bySlug = [];
 
     public function __construct(Context $ctx)
     {
@@ -78,7 +83,7 @@ final class LinkRewriter
 
         foreach ($replace as $from => $to) {
             foreach (['"', "'"] as $q) {
-                foreach (array_unique([$from, htmlspecialchars($from, ENT_QUOTES | ENT_HTML5, 'UTF-8', false), str_replace('&', '&amp;', $from)]) as $variant) {
+                foreach (array_unique([$from, htmlspecialchars($from, ENT_QUOTES | ENT_HTML5, 'UTF-8', false), str_replace('&', '&amp;', $from), str_replace('&', '&#038;', $from)]) as $variant) {
                     $html = str_replace('href=' . $q . $variant . $q, 'href=' . $q . htmlspecialchars($to, ENT_QUOTES | ENT_HTML5, 'UTF-8', false) . $q, $html, $n);
                     if ($n) {
                         $this->ctx->report->count('content', str_starts_with($to, '{file:') ? 'attachment-page links pointed at their files' : 'links to the old site rewritten', $n);
@@ -110,6 +115,12 @@ final class LinkRewriter
         $path = '/' . trim(rawurldecode((string) ($parts['path'] ?? '/')), '/');
         $tail = (isset($parts['query']) ? '?' . $parts['query'] : '') . (isset($parts['fragment']) ? '#' . $parts['fragment'] : '');
 
+        if (($path === '/' || $path === '/index.php') && isset($parts['query'])) {
+            $byQuery = $this->resolveQuery($parts['query'], isset($parts['fragment']) ? '#' . $parts['fragment'] : '');
+            if ($byQuery !== null) {
+                return $byQuery;
+            }
+        }
         if ($path === '/') {
             return ['/' . $tail, null];
         }
@@ -146,6 +157,74 @@ final class LinkRewriter
             // category archive), so it is not necessarily broken there.
             return [null, 'no exported page has this URL (WordPress may redirect it to a similar one, such as a category archive)'];
         }
+
+        return $this->entryUrl($target, $tail);
+    }
+
+    /**
+     * WordPress's own query addresses on the site root: ?p=12, ?page_id=12, ?attachment_id=12,
+     * ?cat=5, ?tag=mulch, ?genre=jazz. Null when the query is not one (?utm_source=…).
+     *
+     * @return array{0: ?string, 1: ?string}|null as resolve()
+     */
+    private function resolveQuery(string $query, string $fragment): ?array
+    {
+        parse_str(str_replace('&amp;', '&', $query), $q);
+        $q = array_filter($q, 'is_string');
+        $this->map();
+        $rest = function (array $used) use ($q, $fragment): string {
+            $left = array_diff_key($q, array_flip($used));
+
+            return ($left ? '?' . http_build_query($left) : '') . $fragment;
+        };
+
+        foreach (['p', 'page_id', 'attachment_id'] as $key) {
+            $id = (int) ($q[$key] ?? 0);
+            if (! $id) {
+                continue;
+            }
+            if (isset(self::$byId[$id])) {
+                return $this->entryUrl(self::$byId[$id], $rest([$key, 'post_type']));
+            }
+            $fileId = $this->ctx->map->eeId('media', (string) $id);
+
+            return $fileId ? ['{file:' . $fileId . ':url}', null] : [null, 'no exported entry has this ID'];
+        }
+        $term = null;
+        if (! empty($q['cat']) && (int) $q['cat'] > 0) {
+            $term = ['category', (int) $q['cat'], 'cat'];
+        } else {
+            foreach ($q as $key => $slug) {
+                $taxonomy = ['category_name' => 'category', 'tag' => 'post_tag'][$key] ?? $key;
+                // ?category_name=parent/child names the child.
+                $slug = rawurldecode(basename(trim($slug, '/')));
+                if ($slug !== '' && isset(self::$bySlug[$taxonomy][$slug])) {
+                    $term = [$taxonomy, self::$bySlug[$taxonomy][$slug], $key];
+                    break;
+                }
+            }
+        }
+        if ($term) {
+            [$archive, $why] = TermArchives::path($this->ctx, $term[0], $term[1]);
+
+            return $archive !== null ? [$archive . $rest([$term[2]]), null] : [null, "{$term[0]} archive page: {$why}"];
+        }
+        $types = array_map(fn ($c) => (string) $c['post_type'], $this->ctx->plan->channels());
+        foreach (array_keys($q) as $key) {
+            if (in_array($key, ['post_type', 'author', 'author_name', 'm', 'year', 'monthnum', 'day', 'w', 'cat', 'tag', 'category_name', 'tag_id', 'name', 'pagename', 's', 'feed', 'paged'], true) || in_array($key, $types, true)) {
+                return [null, 'WordPress query address'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array{type: string, e: array} $target
+     * @return array{0: ?string, 1: ?string} as resolve()
+     */
+    private function entryUrl(array $target, string $tail): array
+    {
         $e = $target['e'];
         if (empty($e['permalink_is_final'])) {
             return [null, 'links to an entry that is not published in WordPress'];
@@ -171,6 +250,7 @@ final class LinkRewriter
             return self::$byPath;
         }
         $map = [];
+        self::$byId = [];
         foreach ($this->ctx->plan->channels() as $channel) {
             $cursor = $this->ctx->bundle->cursor('content/' . $channel['post_type'] . '.ndjson');
             while (($e = $cursor->next()) !== null) {
@@ -178,6 +258,7 @@ final class LinkRewriter
                     continue;
                 }
                 $keep = array_intersect_key($e, array_flip(['id', 'slug', 'parent', 'terms', 'permalink', 'permalink_is_final', 'status', 'date_gmt', 'old_slugs']));
+                self::$byId[(int) $e['id']] = ['type' => $channel['post_type'], 'e' => $keep];
                 foreach (RedirectImporter::oldUrls($e) as $url) {
                     $path = '/' . trim(rawurldecode((string) parse_url($url, PHP_URL_PATH)), '/');
                     if ($path !== '/' && ! isset($map[$path])) {
@@ -196,8 +277,10 @@ final class LinkRewriter
         }
         $cursor->close();
         self::$terms = [];
+        self::$bySlug = [];
         $cursor = $this->ctx->bundle->cursor('terms.ndjson');
         while (($t = $cursor->next()) !== null) {
+            self::$bySlug[(string) $t['taxonomy']][rawurldecode((string) $t['slug'])] = (int) $t['id'];
             if (! empty($t['link'])) {
                 self::$terms['/' . trim(rawurldecode((string) parse_url($t['link'], PHP_URL_PATH)), '/')] = [(string) $t['taxonomy'], (int) $t['id']];
             }

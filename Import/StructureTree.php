@@ -229,7 +229,7 @@ final class StructureTree
             $cursor = $this->ctx->bundle->cursor("content/{$type}.ndjson");
             while (($e = $cursor->next()) !== null) {
                 if (($this->present)($e)) {
-                    $pages[(int) $e['id']] = ['parent' => (int) ($e['parent'] ?? 0), 'order' => (int) ($e['menu_order'] ?? 0), 'title' => (string) ($e['title'] ?? ''), 'slug' => (string) ($e['slug'] ?? ''), 'type' => $type];
+                    $pages[(int) $e['id']] = ['parent' => (int) ($e['parent'] ?? 0), 'order' => (int) ($e['menu_order'] ?? 0), 'title' => (string) ($e['title'] ?? ''), 'slug' => Slug::entry((string) ($e['slug'] ?? ''), $type, (int) $e['id']), 'type' => $type];
                 }
             }
             $cursor->close();

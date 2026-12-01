@@ -6,6 +6,7 @@
  *   php checks.php checksums
  *   php checks.php variants <bundle.zip> <dir>        tamper / v2 / v11 copies
  *   php checks.php clash <bundle.zip> <dir>           a copy whose WordPress names clash in EE
+ *   php checks.php nonlatin <bundle.zip> <dir>         a copy with Japanese slugs and ?p= style links
  *   php checks.php status <url_title>
  *   php checks.php plan-names <plan.json>
  *   php checks.php builder-clean <in.html> [builder]   cleaned HTML on stdout
@@ -121,6 +122,56 @@ switch ($cmd) {
         $m['files']['schema.json'] = 'sha256:' . hash_file('sha256', "$d/schema.json");
         file_put_contents("$d/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         echo "ok\n";
+        break;
+
+    case 'nonlatin':
+        // Post 1 and category 2 get Japanese slugs; post 1 links to WordPress's query addresses.
+        $d = "$b/nonlatin";
+        @mkdir($d, 0777, true);
+        $z = new ZipArchive();
+        $z->open($a);
+        $z->extractTo($d);
+        $z->close();
+        $m = json_decode(file_get_contents("$d/manifest.json"), true);
+        $site = $m['site']['url'];
+        $edit = function (string $f, callable $fn) use ($d, &$m) {
+            $out = '';
+            foreach (file("$d/$f") as $l) {
+                $out .= json_encode($fn(json_decode($l, true)), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+            }
+            file_put_contents("$d/$f", $out);
+            $m['files'][$f] = 'sha256:' . hash_file('sha256', "$d/$f");
+        };
+        $jp = strtolower(rawurlencode('日本語'));
+        $other = 0;
+        $edit('content/post.ndjson', function ($r) use (&$other) {
+            $other = $other ?: ($r['id'] !== 1 && $r['status'] === 'publish' && ! $r['password_protected'] ? (int) $r['id'] : 0);
+
+            return $r;
+        });
+        $edit('content/post.ndjson', function ($r) use ($jp, $site, $other) {
+            if ($r['id'] === 1) {
+                $r['slug'] = $jp;
+                $r['permalink'] = "$site/uncategorized/$jp/";
+                $html = '';
+                foreach (["?p=$other", '?cat=1', '?p=999999', '?utm_source=x', "?p=$other&#038;utm_source=y"] as $q) {
+                    $html .= "<p><a href=\"$site/$q\">link</a></p>\n";
+                }
+                $r['content'] = ['raw' => $html, 'rendered' => $html, 'format' => 'classic'] + $r['content'];
+            }
+
+            return $r;
+        });
+        $edit('terms.ndjson', function ($r) use ($jp, $site) {
+            if ($r['id'] === 2 && $r['taxonomy'] === 'category') {
+                $r['slug'] = $jp;
+                $r['link'] = "$site/category/$jp/";
+            }
+
+            return $r;
+        });
+        file_put_contents("$d/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        echo "$other\n";
         break;
 
     case 'status':

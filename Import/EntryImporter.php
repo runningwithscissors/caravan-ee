@@ -130,7 +130,7 @@ final class EntryImporter
      */
     private function urlTitle(string $slug, string $title, int $wpId, ?int $selfId): string
     {
-        $base = rawurldecode($slug);
+        $base = $slug === '' ? '' : Slug::entry($slug, $this->type, $wpId, StarterTemplates::atRoot($this->ctx->plan, $this->type));
         if ($base === '') {
             $base = (string) ee('Format')->make('Text', strip_tags($title))->urlSlug();
         }
@@ -153,6 +153,9 @@ final class EntryImporter
         }
         if ($slug !== '' && $candidate !== rawurldecode($slug)) {
             $this->ctx->report->note('entries', 'URL titles changed to be unique or valid');
+            if (preg_match('/[^\x00-\x7F]/', rawurldecode($slug))) {
+                $this->ctx->report->note('entries', sprintf('%s: the slug %s is now %s (EE URLs allow only a-z, 0-9, _ and -)', $this->type, rawurldecode($slug), $candidate));
+            }
         }
 
         return $candidate;

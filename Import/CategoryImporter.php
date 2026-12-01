@@ -43,7 +43,11 @@ final class CategoryImporter
             ]);
         }
         $category->cat_name = mb_substr((string) $term['name'], 0, 100);
-        $category->cat_url_title = $this->urlTitle((string) $term['slug'], $groupId, $created ? null : (int) $category->cat_id);
+        $slug = Slug::ascii((string) $term['slug'], preg_replace('/[^a-z0-9_-]+/', '-', strtolower((string) $term['taxonomy'])) . '-' . (int) $term['id']);
+        $category->cat_url_title = $this->urlTitle($slug, $groupId, $created ? null : (int) $category->cat_id);
+        if ($slug !== rawurldecode((string) $term['slug'])) {
+            $this->ctx->report->note('categories', sprintf('%s "%s": the slug %s is now %s (EE category URLs allow only a-z, 0-9, _ and -), so its archive address changes', $term['taxonomy'], $term['name'], rawurldecode((string) $term['slug']), $category->cat_url_title));
+        }
         $category->cat_description = (string) ($term['description'] ?? '');
         $category->save();
 

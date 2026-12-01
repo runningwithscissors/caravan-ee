@@ -66,6 +66,28 @@ final class RedirectImporter
     }
 
     /**
+     * The redirects_terms phase: a category archive's WordPress address → its address here, when
+     * EE had to change the slug (letters EE does not allow in a URL: see Slug). Others are the same.
+     */
+    public function term(array $t): void
+    {
+        if (empty($t['link']) || (string) parse_url((string) $t['link'], PHP_URL_QUERY) !== '') {
+            return;
+        }
+        [$new] = TermArchives::path($this->ctx, (string) $t['taxonomy'], (int) $t['id']);
+        $old = Redirects::normalize((string) $t['link']);
+        if ($new === null || $old === Redirects::normalize($new)) {
+            return;
+        }
+        if (isset($this->livePaths()[$old])) {
+            $this->ctx->report->note('redirect conflicts', "{$old} is a live page's new URL; not redirected");
+
+            return;
+        }
+        $this->store($old, Redirects::normalize($new), 0);
+    }
+
+    /**
      * The redirects_media phase (bundle format 1.1): an image's attachment page → the file.
      */
     public function attachment(array $m): void

@@ -103,17 +103,24 @@ EE's models, from `starter/`:
 | `_layout` | The page shell: the Structure nav from the main menu, and the footer menu's snippet |
 | `page` | Structure pages, with the entries of a Structure listing under them |
 | `entry` | Entries of a Structure listing (posts under the blog page) |
-| `index` | Entries at `/{url_title}`, as the site's default group index (only when the site had no default group) |
+| `index` | The site's default group index (only when the site had no default group): entries at `/{url_title}`, and "page not found" for addresses EE does not know, which would otherwise be a blank page while Strict URLs is off |
 | `{prefix}`, `{prefix}_pages`, `{prefix}_entry` | A channel at `/{prefix}/{url_title}`: its list at `/{prefix}`, the list's further pages (`/{prefix}/P20`) and each entry, through template routes, so they work with Strict URLs on |
 | `archive_{base}`, `archive_{base}_2`… | Category and tag archives at their WordPress URLs (`/category/garden-tips/fall/`, `/tag/mulch/`): one template per level of nesting, up to 4, through template routes. Each lists the category's entries, linked to where the starter templates show them. Only for public taxonomies imported into a category group; the base comes from the terms' WordPress links |
 
 Links in content and menu items that point at a term archive are rewritten to its new URL, which
-is WordPress's own path, so archives need no redirects.
+is WordPress's own path, so archives need no redirects (see **Non-Latin addresses** for the exception).
 
 They are a starting point to edit or replace. Caravan keeps a hash of each: re-import updates
 a starter template (and removes ones the plan no longer needs) and undo deletes it only while
 nobody has changed it. An edited template stays, and the report or undo log says so. Menu
 snippets follow the same rule.
+
+**Non-Latin addresses.** EE's routes, category rules and Structure allow only `a-z`, `0-9`, `_` and
+`-` in an address. Accented letters are spelled out (`été` → `ete`); a slug in another script
+(Greek, Cyrillic, Japanese…) becomes its post type or taxonomy and WordPress ID (`post-8642`). The
+report lists each one. Turn redirects on so the old addresses, category archives included, lead
+to the new ones. Entries at `/{url_title}` keep their slug, so their address still works, but EE asks
+for a valid URL title the next time someone saves one.
 
 **Strict URLs.** EE's Strict URLs setting (on by default) shows "page not found" for an address
 like `/post-name` that is not a template group. When a channel keeps such addresses and is not a

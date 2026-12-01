@@ -37,6 +37,9 @@ final class Handlers
             case 'comments':
                 $h = [new CommentImporter($this->ctx), 'import'];
                 break;
+            case 'redirects_terms':
+                $h = [new RedirectImporter($this->ctx, ''), 'term'];
+                break;
             case 'redirects_media':
                 $h = [new RedirectImporter($this->ctx, ''), 'attachment'];
                 break;

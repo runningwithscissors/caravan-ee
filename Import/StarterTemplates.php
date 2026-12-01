@@ -13,7 +13,8 @@ use BisonDigital\Caravan\Plan\Plan;
  * - `_layout`  page shell: the main menu ({exp:structure:nav}) and the footer menu's snippet
  * - `page`     Structure pages, with the entries of a Structure listing under them
  * - `entry`    one entry found from the URL (entries of a Structure listing)
- * - `index`    the default group's index: entries at /{url_title} (only with Strict URLs off)
+ * - `index`    the default group's index: entries at /{url_title} (only with Strict URLs off), and
+ *   "page not found" for every address EE does not know
  * - three per channel at /{prefix}/{url_title}: `{prefix}` lists it at /{prefix},
  *   `{prefix}_pages` is the list's page 2 on (/{prefix}/P20) and `{prefix}_entry` shows each entry, through template routes, so they work whatever the
  *   Strict URLs setting
@@ -83,7 +84,9 @@ final class StarterTemplates
         if ($out['entry']) {
             $names[] = 'entry';
         }
-        if ($out['root'] && ! empty(((array) $plan->get('templates', []))['make_default'])) {
+        // Always, when the group is the site's default: with Strict URLs off EE sends every address
+        // it does not know here, and without a template it answers with a blank page (status 200).
+        if (! empty(((array) $plan->get('templates', []))['make_default'])) {
             $names[] = 'index';
         }
         $routes = [];
@@ -105,6 +108,12 @@ final class StarterTemplates
         $out['routes'] = $routes;
 
         return $out;
+    }
+
+    /** Whether a post type's entries stay at /{url_title}: shown by the index template, not by a route or Structure. */
+    public static function atRoot(Plan $plan, string $type): bool
+    {
+        return in_array($type, self::layout($plan)['root'], true);
     }
 
     /** The starter template's EE ID ('page', 'entry'…), or 0. */
@@ -193,7 +202,9 @@ final class StarterTemplates
                 'ENTRY_BRANCHES' => $this->branches($layout['entry'], true),
             ]), null];
         }
-        if (in_array('index', $layout['templates'], true)) {
+        if (in_array('index', $layout['templates'], true) && ! $layout['root']) {
+            $out['index'] = [self::fill('index', ['GROUP' => $group]), null];
+        } elseif (in_array('index', $layout['templates'], true)) {
             $channels = array_values(array_filter(array_map(fn ($t) => $this->ctx->plan->channel($t)['name'] ?? null, $layout['root'])));
             $out['index'] = [self::fill('entry', [
                 'ENTRY_PURPOSE' => 'The default group\'s index: with Strict URLs off, EE sends /{url_title} here',

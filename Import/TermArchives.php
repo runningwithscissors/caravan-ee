@@ -169,7 +169,7 @@ final class TermArchives
         $seen = [];
         while ($id && isset($list[$id]) && ! isset($seen[$id])) {
             $seen[$id] = true;
-            array_unshift($slugs, (string) $list[$id]['slug']);
+            array_unshift($slugs, rawurldecode((string) $list[$id]['slug'])); // as base() compares it
             $id = (int) ($list[$id]['parent'] ?? 0);
         }
 

@@ -127,9 +127,9 @@ cp_=$(hdr "$U/admin.php?/cp/login")
 J=$(latest_job)
 ngx=$(x php $A/tests/acceptance/checks.php nginx-test $C/system/user/cache/caravan/jobs/$J/redirects.nginx.conf)
 csv_redirects=$(x "grep -c ',redirect\$' $C/system/user/cache/caravan/jobs/$J/redirects.csv")
-if [[ "$rrows" == "/6-1/8-2>/6-1/text-category-blocks,/services/hosting>/service/hosting,/services/seo-audits>/service/seo-audits,/services/web-design>/service/web-design" && "$hit" == *"301"*"/service/web-design"* && "$hits" -ge 1 && "$slug" == *"301"*"text-category-blocks"* && "$cp_" == *"200"* && "$ngx" == "syntax ok" && "$csv_redirects" == 4 ]]; then
+if [[ "$rrows" == "/6-1/8-2>/6-1/text-category-blocks,/greek/επίπεδο-2>/greek/page-1811,/greek/επίπεδο-2/επίπεδο-3>/greek/page-1811/page-1813,/services/hosting>/service/hosting,/services/seo-audits>/service/seo-audits,/services/web-design>/service/web-design" && "$hit" == *"301"*"/service/web-design"* && "$hits" -ge 1 && "$slug" == *"301"*"text-category-blocks"* && "$cp_" == *"200"* && "$ngx" == "syntax ok" && "$csv_redirects" == 6 ]]; then
   [[ "$att" == "$att_want" && "$att_hit" == *301*"/uploads/"* ]] && r PASS "attachment pages (format 1.1): each redirects to its file, served over HTTP" "$att of $att_want; GET $att_path/ → $att_hit" || r FAIL "attachment redirects" "rows $att, expected $att_want; GET $att_path/ → $att_hit"
-  r PASS "redirects: one 301 per changed final URL (services moved + an old slug), none for unchanged or draft URLs; served over HTTP with hit counts; CP untouched; nginx export valid" "rows: $rrows; GET /services/web-design/ → $hit(hits $hits); CP → $cp_; nginx: $ngx; csv redirect rows: $csv_redirects"
+  r PASS "redirects: one 301 per changed final URL (services moved + an old slug + two Greek pages whose slugs EE cannot hold), none for unchanged or draft URLs; served over HTTP with hit counts; CP untouched; nginx export valid" "rows: $rrows; GET /services/web-design/ → $hit(hits $hits); CP → $cp_; nginx: $ngx; csv redirect rows: $csv_redirects"
 else r FAIL "redirects" "rows=$rrows hit=$hit hits=$hits slug=$slug cp=$cp_ nginx=$ngx csv=$csv_redirects"; fi
 
 # 5. Field spot check ------------------------------------------------------------------------
@@ -420,6 +420,38 @@ ee caravan:undo --force >/dev/null
 g_left=$(q "SELECT COUNT(*) FROM exp_template_groups WHERE group_name = '$G'"); routes_left=$(q "SELECT COUNT(*) FROM exp_template_routes")
 schan_after=$(q "SELECT GROUP_CONCAT(CONCAT(channel_id,':',type,':',template_id) ORDER BY channel_id) FROM exp_structure_channels")
 [[ "$g_left" == 0 && "$routes_left" == "$routes0" && $(x "test -d $TPL && echo yes || echo no") == no && "$schan_after" == "$schan_pristine" ]] && r PASS "undo without edits removes the starter group, its templates, routes, files and the snippets; Structure's channel templates are as before" "roles $schan_after" || r FAIL "starter undo" "groups=$g_left routes=$routes_left (want $routes0) roles=$schan_after (want $schan_pristine)"
+
+# 19b. Non-Latin slugs, query links, unknown addresses (second trial) ------------------------------
+# EE cannot hold such slugs (routes, category rules, Structure): a Japanese post used to take the
+# blog page's own address. With Strict URLs off an unknown address used to be a blank page (200).
+setstrict n
+other=$(x php $CK nonlatin $C/$B $T)
+NL=$T/p-nonlatin.json
+ee caravan:plan $T/nonlatin --plan=$NL >/dev/null
+x php $CK plan-set $NL structure.listings '{"post":703}' >/dev/null
+x php $CK plan-set $NL redirects.enabled true >/dev/null
+nl_out=$(ee caravan:import $T/nonlatin --plan=$NL --media-from=$MEDIA)
+J=$(latest_job); nl_fail=""
+blog=$(curl -sk -o /dev/null -w '%{http_code} %{redirect_url}' "$U/blog"); blog_h1=$(curl -skL "$U/blog" | grep -o '<h1>[^<]*' | head -1)
+[[ "$blog" == "200 " && "$blog_h1" == "<h1>a Blog page"* ]] || nl_fail="$nl_fail blog($blog $blog_h1)"
+JP=%e6%97%a5%e6%9c%ac%e8%aa%9e
+[[ "$(curl -skL "$U/uncategorized/$JP/" | grep -c '<h1>Hello world!')" == 1 ]] || nl_fail="$nl_fail old-post-url"
+nl_cat=$(curl -skL -w 'HTTP:%{http_code}' "$U/category/$JP/" | tr -d '\n'); [[ "$nl_cat" == *'<h1>6.1'*'<article>'*"HTTP:200" ]] || nl_fail="$nl_fail old-category-url"
+nl_titles=$(q "SELECT (SELECT url_title FROM exp_channel_titles WHERE title='Hello world!'), (SELECT cat_url_title FROM exp_categories WHERE cat_name='6.1')" | tr '\t' ' ')
+[[ "$nl_titles" == "post-1 category-2" ]] || nl_fail="$nl_fail slugs($nl_titles)"
+nl_uris=$(q "SELECT site_pages FROM exp_sites WHERE site_id=1" | base64 -d | grep -oE 's:[0-9]+:"/[^"]*"' | sort | uniq -d | wc -l | tr -d ' ')
+[[ "$nl_uris" == 0 ]] || nl_fail="$nl_fail duplicate-uris($nl_uris)"
+nl_post=$(curl -skL "$U/uncategorized/$JP/" | tr -d '\n' | grep -oE '<a href="[^"]*">link' | tr '\n' ' ')
+other_title=$(q "SELECT t.url_title FROM exp_channel_titles t JOIN exp_caravan_ids i ON i.ee_id=t.entry_id AND i.kind='entry' WHERE i.source_id='$other'")
+[[ "$nl_post" == *"/blog/$other_title/\">"*"/category/uncategorized\">"*"?p=999999\">"*"?utm_source=x\">"*"/blog/$other_title/?utm_source=y\">"* ]] || nl_fail="$nl_fail links($nl_post)"
+nl_rep=$(ddev exec cat $C/system/user/cache/caravan/jobs/$J/report.json | python3 -c 'import json,sys; t=json.dumps(json.load(sys.stdin), ensure_ascii=False); print(sum(w in t for w in ("the slug 日本語 is now post-1 ", "the slug 日本語 is now category-2 ", "?p=999999 (no exported entry")))')
+[[ "$nl_rep" == 3 ]] || nl_fail="$nl_fail report($nl_rep)"
+for u in /no-such-page /a/b/c; do code=$(curl -sk -o /dev/null -w '%{http_code}' "$U$u"); [[ "$code" == 404 ]] || nl_fail="$nl_fail $u:$code"; done
+home=$(curl -sk -w 'HTTP:%{http_code}' "$U/" | tr -d '\n'); [[ "$home" == *"<h1>"*"HTTP:200" ]] || nl_fail="$nl_fail home(${home##*HTTP:})"
+nl_before=$(q "SELECT MD5(site_pages) FROM exp_sites WHERE site_id=1"); ee caravan:import $T/nonlatin --plan=$NL --media-from=$MEDIA >/dev/null
+[[ "$(q "SELECT MD5(site_pages) FROM exp_sites WHERE site_id=1")" == "$nl_before" ]] || nl_fail="$nl_fail reimport-changed-uris"
+ee caravan:undo --force >/dev/null
+[[ "$nl_out" == *"Import finished"* && -z "$nl_fail" ]] && r PASS "non-Latin slugs become valid ones (reported; old post and category addresses redirect; the blog page keeps its address, no two pages share one, re-import changes none); ?p= and ?cat= links are rewritten or reported; with Strict URLs off an unknown address is a 404 and the home page still answers" "$nl_titles; report lines $nl_rep" || r FAIL "non-Latin slugs, query links, unknown addresses" "$nl_fail"
 setstrict "$strict0"
 
 # 18. A format 1.0 bundle imports as before ------------------------------------------------------
