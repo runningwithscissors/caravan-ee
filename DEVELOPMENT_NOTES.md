@@ -224,7 +224,11 @@ verification; results recorded under "Browser checks" below.
   `/{base}/{p1}/…/{cat}/{page:pagination}` (an EE route segment can't hold a slash; the first
   version had no page segment, so page 2 was a 404),
   `{exp:channel:category_heading category_url_title="{segment:cat}"}` around the entries, 404 for
-  an unknown category. The middle segments are not checked against the category's parents.
+  an unknown category. The middle segments are not checked against the category's parents:
+  WordPress doesn't check them either (checked 2026-12-01: `/category/nope/team-community/` is a 200
+  on both sides, `/category/company-news/nope/` a 404 on both).
+- Landscaping's `/project_category/…` is a 404 in WordPress only because its saved rewrite rules are
+  out of date (checked 2026-12-01: after a flush it is a 200); the archive is right to exist.
 - LinkRewriter and MenuReport send term links to `TermArchives::path()`, built from the EE
   categories' URL titles (so a slug EE had to change still matches the route).
 - Acceptance section 19: `/category/block/`, `/category/parent/child-1/child-2/`, `/tag/content-2/`
