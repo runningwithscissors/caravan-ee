@@ -125,7 +125,8 @@ switch ($cmd) {
         break;
 
     case 'nonlatin':
-        // Post 1 and category 2 get Japanese slugs; post 1 links to WordPress's query addresses.
+        // Post 1 and category 2 get Japanese slugs; post 1 links to WordPress's query addresses and
+        // to content type archives (pages, which live in Structure, are given one at /all-pages/).
         $d = "$b/nonlatin";
         @mkdir($d, 0777, true);
         $z = new ZipArchive();
@@ -142,6 +143,15 @@ switch ($cmd) {
             file_put_contents("$d/$f", $out);
             $m['files'][$f] = 'sha256:' . hash_file('sha256', "$d/$f");
         };
+        $schema = json_decode(file_get_contents("$d/schema.json"), true);
+        foreach ($schema['post_types'] as &$pt) {
+            if ($pt['name'] === 'page') {
+                $pt['has_archive'] = 'all-pages';
+            }
+        }
+        unset($pt);
+        file_put_contents("$d/schema.json", json_encode($schema, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $m['files']['schema.json'] = 'sha256:' . hash_file('sha256', "$d/schema.json");
         $jp = strtolower(rawurlencode('日本語'));
         $other = 0;
         $edit('content/post.ndjson', function ($r) use (&$other) {
@@ -154,7 +164,7 @@ switch ($cmd) {
                 $r['slug'] = $jp;
                 $r['permalink'] = "$site/uncategorized/$jp/";
                 $html = '';
-                foreach (["?p=$other", '?cat=1', '?p=999999', '?utm_source=x', "?p=$other&#038;utm_source=y"] as $q) {
+                foreach (["?p=$other", '?cat=1', '?p=999999', '?utm_source=x', "?p=$other&#038;utm_source=y", 'services/', 'all-pages/'] as $q) {
                     $html .= "<p><a href=\"$site/$q\">link</a></p>\n";
                 }
                 $r['content'] = ['raw' => $html, 'rendered' => $html, 'format' => 'classic'] + $r['content'];

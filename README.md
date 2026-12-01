@@ -106,8 +106,9 @@ EE's models, from `starter/`:
 | `index` | The site's default group index (only when the site had no default group): entries at `/{url_title}`, and "page not found" for addresses EE does not know, which would otherwise be a blank page while Strict URLs is off |
 | `{prefix}`, `{prefix}_pages`, `{prefix}_entry` | A channel at `/{prefix}/{url_title}`: its list at `/{prefix}`, the list's further pages (`/{prefix}/P20`) and each entry, through template routes, so they work with Strict URLs on |
 | `archive_{base}`, `archive_{base}_2`… | Category and tag archives at their WordPress URLs (`/category/garden-tips/fall/`, `/tag/mulch/`): one template per level of nesting, up to 4, through template routes. Each lists the category's entries, linked to where the starter templates show them. Only for public taxonomies imported into a category group; the base comes from the terms' WordPress links |
+| `list_{path}`, `list_{path}_pages` | A content type's archive (`/handbook/`) at its WordPress URL, when the type has no list above: hierarchical types, whose entries are Structure pages |
 
-Links in content and menu items that point at a term archive are rewritten to its new URL, which
+Links in content and menu items that point at a term or content type archive are rewritten to its new URL, which
 is WordPress's own path, so archives need no redirects (see **Non-Latin addresses** for the exception).
 
 They are a starting point to edit or replace. Caravan keeps a hash of each: re-import updates

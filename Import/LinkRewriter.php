@@ -25,6 +25,8 @@ final class LinkRewriter
     private string $site;
     private string $host;
     private UrlBuilder $urls;
+    /** @var array<string, string>|null WordPress content type archive path → its path here */
+    private ?array $typeArchives = null;
     /** @var array<string, array{type: string, e: array}>|null old path → entry */
     private static ?array $byPath = null;
     private static string $builtFor = '';
@@ -138,6 +140,10 @@ final class LinkRewriter
             return $fileId ? ['{file:' . $fileId . ':url}', null] : [null, 'attachment page of a file that was not imported'];
         }
         if ($target === null) {
+            $this->typeArchives ??= TypeArchives::paths($this->ctx);
+            if (isset($this->typeArchives[strtolower($path)])) {
+                return [$this->typeArchives[strtolower($path)] . $tail, null];
+            }
             if (isset(self::$terms[$path])) {
                 [$taxonomy, $termId] = self::$terms[$path];
                 [$archive, $why] = TermArchives::path($this->ctx, $taxonomy, $termId);

@@ -20,6 +20,8 @@ use BisonDigital\Caravan\Plan\Plan;
  *   Strict URLs setting
  * - `archive_{base}` (and `_2`, `_3`… per depth) category and tag archives at their WordPress
  *   URLs, /category/{parent}/{category} (see TermArchives)
+ * - `list_{path}` (and `_pages`) a content type's archive at its WordPress URL, when the type has
+ *   no list of its own above (see TypeArchives)
  *
  * Created through EE's models, never raw SQL (EE writes the files and caches). Each template's
  * hash is kept in the identity map: a template someone has edited since is never updated or
@@ -44,7 +46,7 @@ final class StarterTemplates
     /**
      * What the plan gives a template for, worked out from the plan alone (dry run and import agree).
      *
-     * @return array{group: string, page: bool, entry: string[], root: string[], routed: array<string, array>, archives: array<string, array>, layout_footer: ?string, templates: string[], routes: array<string, string>, none: string[]}
+     * @return array{group: string, page: bool, entry: string[], root: string[], routed: array<string, array>, archives: array<string, array>, type_archives: array<string, array>, layout_footer: ?string, templates: string[], routes: array<string, string>, none: string[]}
      */
     public static function layout(Plan $plan, ?BundleReader $bundle = null): array
     {
@@ -52,7 +54,7 @@ final class StarterTemplates
         $structureOn = ! empty($structure['enabled']) && StructureTree::available();
         $pages = $structureOn ? (array) ($structure['page_channels'] ?? []) : [];
         $listed = $structureOn ? array_keys((array) ($structure['listings'] ?? [])) : [];
-        $out = ['group' => (string) (((array) $plan->get('templates', []))['group'] ?? 'site'), 'page' => (bool) $pages, 'entry' => [], 'root' => [], 'routed' => [], 'archives' => [], 'layout_footer' => null, 'none' => [], 'pages' => $pages, 'listed' => $listed];
+        $out = ['group' => (string) (((array) $plan->get('templates', []))['group'] ?? 'site'), 'page' => (bool) $pages, 'entry' => [], 'root' => [], 'routed' => [], 'archives' => [], 'type_archives' => [], 'layout_footer' => null, 'none' => [], 'pages' => $pages, 'listed' => $listed];
         foreach ($plan->channels() as $c) {
             if (in_array($c['post_type'], $pages, true)) {
                 continue;
@@ -70,6 +72,7 @@ final class StarterTemplates
         }
         if ($bundle) {
             $out['archives'] = TermArchives::planned($plan, $bundle);
+            $out['type_archives'] = TypeArchives::planned($plan, $bundle, $out['routed']);
             foreach (MenuSnippets::planned($plan, $bundle) as $s) {
                 if (in_array('footer', array_map('strtolower', (array) $s['locations']), true) || str_contains(strtolower((string) $s['menu']), 'footer')) {
                     $out['layout_footer'] = $s['name'];
@@ -103,6 +106,18 @@ final class StarterTemplates
                 $names[] = $n = TermArchives::templateName($a['base'], $d);
                 $routes[$n] = TermArchives::route($a['base'], $d);
             }
+        }
+        foreach ($out['type_archives'] as $type => $a) {
+            if (! $a['own']) {
+                continue;
+            }
+            if (in_array($a['template'], $names, true)) {
+                unset($out['type_archives'][$type]);
+                continue;
+            }
+            array_push($names, $a['template'], $a['template'] . '_pages');
+            $routes[$a['template']] = '/' . $a['new'];
+            $routes[$a['template'] . '_pages'] = '/' . $a['new'] . '/{page:pagination}';
         }
         $out['templates'] = $names;
         $out['routes'] = $routes;
@@ -248,6 +263,22 @@ final class StarterTemplates
             }
         }
 
+        foreach ($layout['type_archives'] as $a) {
+            if (! $a['own']) {
+                continue;
+            }
+            $c = $this->ctx->plan->channel($a['type']);
+            $src = self::fill('type-archive', [
+                'GROUP'         => $group,
+                'CHANNEL'       => $c['name'],
+                'CHANNEL_TITLE' => (string) ($c['title'] ?? $c['name']),
+                'PATH'          => $a['new'],
+                'ITEM'          => $this->archiveItem([$a['type']], $layout),
+            ]);
+            $out[$a['template']] = [$src, '/' . $a['new']];
+            $out[$a['template'] . '_pages'] = [$src, '/' . $a['new'] . '/{page:pagination}'];
+        }
+
         return $out;
     }
 
@@ -283,7 +314,7 @@ final class StarterTemplates
         return implode("\n", $out);
     }
 
-    private static function routedName(string $prefix): string
+    public static function routedName(string $prefix): string
     {
         return in_array($prefix, ['_layout', 'page', 'entry', 'index'], true) ? $prefix . '_list' : $prefix;
     }

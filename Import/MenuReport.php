@@ -126,7 +126,10 @@ final class MenuReport
                 }
                 break;
             case 'archive':
-                $flags[] = 'post type archive: needs a template';
+                [$new] = $i['url'] ? $this->links->resolve((string) $i['url']) : [null];
+                if ($new === null) {
+                    $flags[] = 'post type archive: needs a template';
+                }
                 break;
             default:
                 $new = $i['url'];

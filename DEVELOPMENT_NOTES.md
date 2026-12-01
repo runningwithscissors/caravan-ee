@@ -245,3 +245,12 @@ verification; results recorded under "Browser checks" below.
   order 1 so it is tried after. (One route for both, `/{prefix}{page:regex[…]}`, does not work:
   EE drops the rule's `?` and makes the whole route optional.)
 - `index.php` in `{path=}` links is EE's `site_index` setting, not the templates.
+
+## Second trial (2026-12-01)
+- EE routes, category and entry rules and Structure allow only ASCII slugs: `Slug` makes valid ones.
+  Structure strips the rest silently, so a Japanese post got its listing page's own URI.
+- With Strict URLs off and no index template in the default group, EE answers unknown addresses
+  with a blank 200: the starter group always has `index` now.
+- Content type archives (`TypeArchives`): `list_{path}` for types without a list of their own.
+- The suite's undo check compared nothing on macOS: its grep pattern ended in an empty
+  alternative, which is an error there. Repaired; undo passes it.

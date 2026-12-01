@@ -21,6 +21,7 @@ final class RedirectImporter
     private string $type;
     private ?array $channel;
     private UrlBuilder $urls;
+    private bool $archiveDone = false;
     /** @var array<string, true>|null every imported entry's new path */
     private static ?array $livePaths = null;
 
@@ -50,6 +51,10 @@ final class RedirectImporter
             return;
         }
 
+        if (! $this->archiveDone) {
+            $this->archiveDone = true;
+            $this->archive();
+        }
         foreach (self::oldUrls($e) as $oldUrl) {
             $old = Redirects::normalize($oldUrl);
             if ($old === $new) {
@@ -63,6 +68,16 @@ final class RedirectImporter
             }
             $this->store($old, $new, $entryId);
         }
+    }
+
+    /** The content type's archive, when its list is at another address here (the plan moved the channel). */
+    private function archive(): void
+    {
+        $a = StarterTemplates::enabled($this->ctx->plan) ? (StarterTemplates::layout($this->ctx->plan, $this->ctx->bundle)['type_archives'][$this->type] ?? null) : null;
+        if ($a === null || $a['old'] === $a['new'] || ! StarterTemplates::templateId($this->ctx, $a['template']) || isset($this->livePaths()['/' . $a['old']])) {
+            return;
+        }
+        $this->store(Redirects::normalize('/' . $a['old']), Redirects::normalize('/' . $a['new']), 0);
     }
 
     /**
