@@ -29,6 +29,8 @@ final class ContentRewriter
     private string $site;
     /** @var array<string, string>|null relative path → {file:ID:url} */
     private ?array $byPath = null;
+    /** @var array<string, string> the same, with the extension in lower case */
+    private array $byLowerExt = [];
 
     public function __construct(Context $ctx)
     {
@@ -39,6 +41,7 @@ final class ContentRewriter
 
     public function rewrite(string $html, string $field): string
     {
+        $html = self::protectPre($html);
         if ($html === '' || (stripos($html, '/wp-content/uploads/') === false && stripos($html, (string) parse_url($this->site, PHP_URL_HOST)) === false)) {
             return $html;
         }
@@ -116,13 +119,45 @@ final class ContentRewriter
         $relative = $this->relative($url);
         $relative = rawurldecode(explode('?', explode('#', $relative)[0])[0]);
 
-        foreach ([$relative, self::original($relative)] as $candidate) {
+        $original = self::original($relative);
+        foreach ([$relative, $original] as $candidate) {
             if (isset($this->byPath[$candidate])) {
                 return $this->byPath[$candidate];
             }
         }
 
-        return null;
+        // WordPress names the sizes of IMG_1.JPG in lower case: IMG_1-300x225.jpg.
+        return $original !== $relative ? ($this->byLowerExt[self::lowerExt($original)] ?? null) : null;
+    }
+
+    private static function lowerExt(string $path): string
+    {
+        return (string) preg_replace_callback('/\.[a-z0-9]+$/i', fn ($m) => strtolower($m[0]), $path);
+    }
+
+    /**
+     * EE's typography looks for `(<pre>)?<code>…</code>(</pre>)?` and drops the `</pre>` unless it
+     * saw a bare `<pre>` right before the `<code>`. WordPress's code block is
+     * `<pre class="wp-block-code"><code>`, so the rest of the page would end up inside it. A line
+     * break before the `</pre>` (not shown by browsers) keeps the two apart.
+     */
+    public static function protectPre(string $html): string
+    {
+        $offset = 0;
+        while (preg_match('#</code></pre>#i', $html, $m, PREG_OFFSET_CAPTURE, $offset)) {
+            $at = $m[0][1];
+            $before = substr($html, 0, $at);
+            $pre = strripos($before, '<pre');
+            $code = strripos($before, '<code');
+            // `<pre><code>…</code></pre>` is the form EE handles itself.
+            $safe = $pre !== false && $code !== false && $code === $pre + 5 && substr($before, $pre, 5) === '<pre>';
+            if (! $safe) {
+                $html = substr_replace($html, "\n", $at + 7, 0);
+            }
+            $offset = $at + 7;
+        }
+
+        return $html;
     }
 
     /** WordPress size variants → the original file name. */
@@ -181,7 +216,9 @@ final class ContentRewriter
         $this->byPath = [];
         foreach ($this->ctx->map->rows('media') as $row) {
             if ($row['ee_id'] > 0 && ! empty($row['meta']['path'])) {
-                $this->byPath[(string) $row['meta']['path']] = '{file:' . $row['ee_id'] . ':url}';
+                $path = (string) $row['meta']['path'];
+                $this->byPath[$path] = '{file:' . $row['ee_id'] . ':url}';
+                $this->byLowerExt[self::lowerExt($path)] ??= $this->byPath[$path];
             }
         }
     }

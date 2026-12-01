@@ -21,6 +21,14 @@ final class CategoryImporter
         return $taxonomy . ':' . $id;
     }
 
+    /** WordPress stores "R&amp;D"; EE stores what the editor typed. Angle brackets stay encoded: EE prints names as they are. */
+    public static function name(string $name): string
+    {
+        $name = str_replace(['<', '>'], ['&lt;', '&gt;'], html_entity_decode($name, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+        return mb_substr($name, 0, 100);
+    }
+
     public function import(array $term): void
     {
         $groupId = $this->ctx->map->eeId('taxonomy', (string) $term['taxonomy']);
@@ -42,7 +50,7 @@ final class CategoryImporter
                 'cat_order' => 1,
             ]);
         }
-        $category->cat_name = mb_substr((string) $term['name'], 0, 100);
+        $category->cat_name = self::name((string) $term['name']);
         $slug = Slug::ascii((string) $term['slug'], preg_replace('/[^a-z0-9_-]+/', '-', strtolower((string) $term['taxonomy'])) . '-' . (int) $term['id']);
         $category->cat_url_title = $this->urlTitle($slug, $groupId, $created ? null : (int) $category->cat_id);
         if ($slug !== rawurldecode((string) $term['slug'])) {

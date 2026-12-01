@@ -457,6 +457,40 @@ ee caravan:undo --force >/dev/null
 [[ "$nl_out" == *"Import finished"* && -z "$nl_fail" ]] && r PASS "non-Latin slugs become valid ones (reported; old post and category addresses redirect; the blog page keeps its address, no two pages share one, re-import changes none); ?p= and ?cat= links are rewritten or reported; with Strict URLs off an unknown address is a 404 and the home page still answers; content type archives answer (page 2 too) and links to them are rewritten" "$nl_titles; report lines $nl_rep" || r FAIL "non-Latin slugs, query links, unknown addresses" "$nl_fail"
 setstrict "$strict0"
 
+# 19c. Third trial: plain permalinks, code blocks, .JPG sizes, one slug twice, encoded names -----------
+setstrict n
+x php $CK trial3 $C/$B $T
+x "cp -r $MEDIA $T/media3 && mv $T/media3/2008/06/canola2.jpg $T/media3/2008/06/canola2.JPG"
+T3=$T/p-trial3.json; t3_fail=""
+ee caravan:plan $T/trial3 --plan=$T3 >/dev/null
+x php $CK plan-set $T3 structure.listings '{"post":703}' >/dev/null
+x php $CK plan-set $T3 structure.main_menu 'null' >/dev/null
+x php $CK plan-set $T3 redirects.enabled true >/dev/null
+t3_out=$(ee caravan:import $T/trial3 --plan=$T3 --media-from=$T/media3)
+t3_post=$(curl -skL "$U/?p=1" | tr -d '\n')
+[[ "$t3_post" == *'<pre class="wp-block-code"><code>one</code></pre><p>AFTER</p><pre><code>two</code></pre>'* ]] || t3_fail="$t3_fail pre($(echo "$t3_post" | grep -o '<pre class.\{0,90\}'))"
+[[ "$t3_post" == *'2008/06/canola2.JPG"'* && "$t3_post" != *canola2-300x225* ]] || t3_fail="$t3_fail jpg-size"
+[[ "$t3_post" == *'/category/6-1">link'* ]] || t3_fail="$t3_fail cat-link"
+t3_cat=$(curl -skL -w 'HTTP:%{http_code} %{url_effective}' "$U/?cat=2" | tr -d '\n'); [[ "$t3_cat" == *'<h1>R&amp;D &lt;x&gt;</h1>'*'<article>'*"HTTP:200 $U/category/6-1"* ]] || t3_fail="$t3_fail cat-redirect(${t3_cat##*HTTP:} $(echo "$t3_cat" | grep -o '<h1>[^/]*'))"
+t3_name=$(q "SELECT cat_name FROM exp_categories WHERE cat_url_title='6-1'"); [[ "$t3_name" == 'R&D &lt;x&gt;' ]] || t3_fail="$t3_fail cat-name($t3_name)"
+for u in /page-a /about/page-a; do t3_h=$(curl -sk -w 'HTTP:%{http_code}' "$U$u" | tr -d '\n'); [[ "$t3_h" == *"<h1>"*"HTTP:200" ]] || t3_fail="$t3_fail $u:${t3_h##*HTTP:}"; done
+t3_before=$(q "SELECT MD5(site_pages) FROM exp_sites WHERE site_id=1"); ee caravan:import $T/trial3 --plan=$T3 --media-from=$T/media3 >/dev/null
+[[ "$(q "SELECT MD5(site_pages) FROM exp_sites WHERE site_id=1")" == "$t3_before" ]] || t3_fail="$t3_fail reimport-changed-uris"
+ee caravan:undo --force >/dev/null
+[[ "$t3_out" == *"Import finished"* && -z "$t3_fail" ]] && r PASS "plain permalinks: category archives at /category/…, old /?cat= addresses redirect there; EE keeps a code block's </pre>; sizes of a .JPG point at it; /page-a and /about/page-a both keep their address (re-import changes none); \"R&amp;D\" is stored as R&D" "/?cat=2 → /category/6-1" || r FAIL "third trial" "$t3_fail $(echo "$t3_out" | grep -iE 'failed' | head -1)"
+
+# 19d. Two WordPress sites in one EE site: a warning first; undoing either leaves no dead addresses.
+x php $CK rehost $C/$B $T
+ee caravan:plan $B --plan=$T/two-a.json >/dev/null; x php $CK plan-set $T/two-a.json structure.listings '{"post":703}' >/dev/null
+ee caravan:import $B --plan=$T/two-a.json --media-from=$MEDIA >/dev/null
+ee caravan:plan $T/rehost --plan=$T/two-b.json >/dev/null; x php $CK plan-set $T/two-b.json structure.listings '{"post":733}' >/dev/null
+two_first=$(ee caravan:import $B --plan=$T/two-a.json --media-from=$MEDIA --dry-run | grep -c 'those entries move there')
+two_out=$(ee caravan:import $T/rehost --plan=$T/two-b.json --media-from=$MEDIA)
+ee caravan:undo --source=https://other.example --force >/dev/null; two_dead1=$(x php $CK dead-uris); two_left=$(q "SELECT COUNT(*) FROM exp_channel_titles")
+ee caravan:undo --force >/dev/null; two_dead2=$(x php $CK dead-uris)
+[[ "$two_first" == 0 && "$two_out" == *"those entries move there"*"Import finished"* && "$two_left" -gt 40 && "$two_dead1" == 0 && "$two_dead2" == 0 ]] && r PASS "a second WordPress site into the same channels: warned before anything is written that the first one's entries move; undoing one, then the other, leaves no dead addresses" "entries left after the first undo: $two_left" || r FAIL "two sites" "warned own re-import=$two_first dead=$two_dead1/$two_dead2 left=$two_left $(echo "$two_out" | grep -iE 'warning|failed' | head -2)"
+setstrict "$strict0"
+
 # 18. A format 1.0 bundle imports as before ------------------------------------------------------
 B10=system/user/addons/caravan/tests/fixtures/caravan-fixture-1.0.zip
 ee caravan:plan $B10 --plan=$T/p10.json >/dev/null

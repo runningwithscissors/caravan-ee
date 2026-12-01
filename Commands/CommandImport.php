@@ -83,6 +83,10 @@ class CommandImport extends Cli
             $this->fail("Another Caravan import or undo is running (database connection {$holder}). Wait for it to finish.");
         }
 
+        foreach (\BisonDigital\Caravan\Plan\Warnings::for($plan) as $w) {
+            $this->error('Warning: ' . $w);
+        }
+
         try {
             $job = ImportJob::create($bundle, $plan, [
                 'batch_size' => max(1, (int) $this->option('--batch-size', 100)),

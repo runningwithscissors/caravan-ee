@@ -110,6 +110,8 @@ EE's models, from `starter/`:
 
 Links in content and menu items that point at a term or content type archive are rewritten to its new URL, which
 is WordPress's own path, so archives need no redirects (see **Non-Latin addresses** for the exception).
+A site with plain permalinks (`/?cat=5`) gets its archives at the taxonomy's own base (`/category/…`), and with
+redirects on the old addresses lead there.
 
 They are a starting point to edit or replace. Caravan keeps a hash of each: re-import updates
 a starter template (and removes ones the plan no longer needs) and undo deletes it only while

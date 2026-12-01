@@ -258,3 +258,16 @@ verification; results recorded under "Browser checks" below.
 - Content type archives (`TypeArchives`): `list_{path}` for types without a list of their own.
 - The suite's undo check compared nothing on macOS: its grep pattern ended in an empty
   alternative, which is an error there. Repaired; undo passes it.
+
+## Third trial, core WordPress (2026-12-01)
+- EE's `Typography::_clean_code_blocks()` drops `</pre>` after `<pre class="…"><code>`, WordPress's
+  own code block. `ContentRewriter::protectPre()` puts a line break before the `</pre>`.
+- WordPress names the sizes of `IMG.JPG` in lower case (`IMG-300x225.jpg`): matched now.
+- Plain permalinks: `TermArchives` uses the taxonomy's rewrite slug unless the import's own
+  addresses start with it; `/?cat=5` redirects.
+- A page keeps its WordPress slug in Structure's address even when its EE URL title needs a `-2`.
+- Two imports into the same channels: undo gives the Structure roles back before the entries go,
+  so nothing dropped their addresses (`StructureTree::forgetUris()` does). `Warnings` says so
+  before the first one's entries are moved (plan screen, `caravan:plan`, `caravan:import`).
+- Structure's delete leaves a gap in an empty tree's numbering; undo closes it.
+- Known: on a site with pretty permalinks `/?cat=5` is not redirected (WordPress does).

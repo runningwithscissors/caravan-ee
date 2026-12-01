@@ -82,11 +82,12 @@ final class RedirectImporter
 
     /**
      * The redirects_terms phase: a category archive's WordPress address → its address here, when
-     * EE had to change the slug (letters EE does not allow in a URL: see Slug). Others are the same.
+     * EE had to change the slug (letters EE does not allow in a URL: see Slug), or WordPress used
+     * plain permalinks (/?cat=5). Others are the same.
      */
     public function term(array $t): void
     {
-        if (empty($t['link']) || (string) parse_url((string) $t['link'], PHP_URL_QUERY) !== '') {
+        if (empty($t['link'])) {
             return;
         }
         [$new] = TermArchives::path($this->ctx, (string) $t['taxonomy'], (int) $t['id']);

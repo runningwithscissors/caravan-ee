@@ -118,6 +118,9 @@ final class Undo
                     foreach ($objects as $object) {
                         $object->delete();
                     }
+                    if ($kind === 'entry') {
+                        StructureTree::forgetUris(array_map('intval', $chunk));
+                    }
                     if ($kind === 'field') {
                         foreach ($chunk as $fieldId) {
                             StructureApplier::forgetFieldColumns((int) $fieldId); // EE never drops it itself

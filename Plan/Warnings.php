@@ -2,6 +2,7 @@
 
 namespace BisonDigital\Caravan\Plan;
 
+use BisonDigital\Caravan\Import\IdentityMap;
 use BisonDigital\Caravan\Import\StructureTree;
 
 /**
@@ -11,6 +12,45 @@ use BisonDigital\Caravan\Import\StructureTree;
  */
 final class Warnings
 {
+    /**
+     * Entries already in a channel this plan reuses move with it when the plan lists the channel
+     * under another page: a second WordPress site imported into the same channel.
+     *
+     * @return string[]
+     */
+    private static function movedListings(Plan $plan, array $structure, array $listed): array
+    {
+        $out = [];
+        $map = new IdentityMap((string) ($plan->get('source')['site'] ?? ''));
+        foreach ($listed as $type) {
+            $c = $plan->channel((string) $type);
+            $id = (int) ($c['reuse_existing_id'] ?? 0);
+            if (! $id) {
+                continue;
+            }
+            $page = (int) ee()->db->select('entry_id')->where('listing_cid', $id)->where('entry_id >', 0)->get('structure')->row('entry_id');
+            $target = (int) $map->eeId('entry', (string) $structure['listings'][$type]);
+            if (! $page || $page === $target) {
+                continue;
+            }
+            $ours = array_map(fn ($r) => (int) $r['ee_id'], $map->rows('entry'));
+            if ($ours) {
+                ee()->db->where_not_in('entry_id', $ours);
+            }
+            $n = ee()->db->where('channel_id', $id)->count_all_results('channel_titles');
+            if ($n) {
+                $out[] = sprintf(
+                    'The channel "%s" already has %d entries, listed under %s in Structure. This plan lists the channel under another page, so those entries move there and their addresses change. Give this import a channel of its own (a new name in the plan) to leave them where they are.',
+                    $c['title'] ?? $c['name'],
+                    $n,
+                    StructureTree::uriFor($page) ?? 'another page'
+                );
+            }
+        }
+
+        return $out;
+    }
+
     /** @return string[] */
     public static function for(Plan $plan): array
     {
@@ -29,6 +69,8 @@ final class Warnings
                 implode(', ', $root)
             );
         }
+
+        array_push($out, ...self::movedListings($plan, $structure, $listed));
 
         return $out;
     }

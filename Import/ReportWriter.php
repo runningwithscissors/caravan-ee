@@ -43,7 +43,7 @@ final class ReportWriter
     {
         $src = $data['source'];
         $md = '# ' . CARAVAN_NAME . " import report\n\n";
-        $md .= sprintf("Source: %s (%s), Caravan format %s, exported %s.\n\n", $src['name'] ?? '?', $src['site'] ?? '?', $src['format_version'] ?? '?', $src['generated_at'] ?? '?');
+        $md .= sprintf("Source: %s (%s), Caravan format %s, exported %s.\n\n", html_entity_decode((string) ($src['name'] ?? '?'), ENT_QUOTES | ENT_HTML5, 'UTF-8'), $src['site'] ?? '?', $src['format_version'] ?? '?', $src['generated_at'] ?? '?');
 
         $md .= "## Counts\n\n| Phase | Result | Count |\n|---|---|---:|\n";
         foreach ($data['counts'] as $phase => $counts) {

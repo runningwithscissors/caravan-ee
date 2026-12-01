@@ -184,6 +184,88 @@ switch ($cmd) {
         echo "$other\n";
         break;
 
+    case 'trial3':
+        // A site with plain permalinks, a code block, a photo named .JPG (its sizes are .jpg), two
+        // pages with one slug under different parents, and "R&amp;D" as a category name.
+        $d = "$b/trial3";
+        @mkdir($d, 0777, true);
+        $z = new ZipArchive();
+        $z->open($a);
+        $z->extractTo($d);
+        $z->close();
+        $m = json_decode(file_get_contents("$d/manifest.json"), true);
+        $site = $m['site']['url'];
+        $edit = function (string $f, callable $fn) use ($d, &$m) {
+            $out = '';
+            foreach (file("$d/$f") as $l) {
+                $out .= json_encode($fn(json_decode($l, true)), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+            }
+            file_put_contents("$d/$f", $out);
+            $m['files'][$f] = 'sha256:' . hash_file('sha256', "$d/$f");
+        };
+        $m['site']['permalink_structure'] = '';
+        $edit('terms.ndjson', function ($r) use ($site) {
+            $q = $r['taxonomy'] === 'category' ? "cat={$r['id']}" : ($r['taxonomy'] === 'post_tag' ? "tag={$r['slug']}" : "{$r['taxonomy']}={$r['slug']}");
+            $r['link'] = "$site/?$q";
+            if ($r['taxonomy'] === 'category' && $r['id'] === 2) {
+                $r['name'] = 'R&amp;D &lt;x&gt;';
+            }
+
+            return $r;
+        });
+        $edit('media.ndjson', function ($r) {
+            if ($r['id'] === 611) {
+                $r['url'] = str_replace('canola2.jpg', 'canola2.JPG', $r['url']);
+                $r['relative_path'] = '2008/06/canola2.JPG';
+            }
+
+            return $r;
+        });
+        $edit('content/page.ndjson', function ($r) use ($site) {
+            $r['permalink'] = "$site/?page_id={$r['id']}";
+            if ($r['id'] === 156) {
+                $r['slug'] = 'page-a';
+            }
+
+            return $r;
+        });
+        $edit('content/post.ndjson', function ($r) use ($site) {
+            $r['permalink'] = "$site/?p={$r['id']}";
+            if ($r['id'] === 1) {
+                $html = "<pre class=\"wp-block-code\"><code>one</code></pre><p>AFTER</p><pre><code>two</code></pre><p><img src=\"$site/wp-content/uploads/2008/06/canola2-300x225.jpg\"></p><p><a href=\"$site/?cat=2\">link</a></p>";
+                $r['content'] = ['raw' => $html, 'rendered' => $html, 'format' => 'classic'] + $r['content'];
+            }
+
+            return $r;
+        });
+        file_put_contents("$d/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        break;
+
+    case 'rehost':
+        // The same bundle as another site's: every URL on https://other.example.
+        $d = "$b/rehost";
+        @mkdir($d, 0777, true);
+        $z = new ZipArchive();
+        $z->open($a);
+        $z->extractTo($d);
+        $z->close();
+        $m = json_decode(file_get_contents("$d/manifest.json"), true);
+        $site = $m['site']['url'];
+        foreach (array_keys($m['files']) as $f) {
+            file_put_contents("$d/$f", str_replace($site, 'https://other.example', file_get_contents("$d/$f")));
+            $m['files'][$f] = 'sha256:' . hash_file('sha256', "$d/$f");
+        }
+        file_put_contents("$d/manifest.json", str_replace($site, 'https://other.example', json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)));
+        break;
+
+    case 'dead-uris':
+        // Structure/Pages addresses whose entry no longer exists.
+        $m = $db();
+        $pages = unserialize(base64_decode($m->query('SELECT site_pages FROM exp_sites WHERE site_id = 1')->fetch_row()[0])) ?: [];
+        $live = array_flip(array_column($m->query('SELECT entry_id FROM exp_channel_titles')->fetch_all(), 0));
+        echo count(array_diff_key($pages[1]['uris'] ?? [], $live)), "\n";
+        break;
+
     case 'status':
         $r = $db()->query("SELECT status FROM exp_channel_titles WHERE url_title = '" . addslashes($a) . "'")->fetch_row();
         echo $r[0] ?? 'missing', "\n";

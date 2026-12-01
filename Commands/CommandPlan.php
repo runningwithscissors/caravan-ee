@@ -60,6 +60,9 @@ class CommandPlan extends Cli
         $this->write('');
         Output::planSummary($this, $plan);
         $this->write('');
+        foreach (\BisonDigital\Caravan\Plan\Warnings::for($plan) as $w) {
+            $this->error('Warning: ' . $w);
+        }
         $this->info('Plan written to ' . $target);
         $this->write('Review or edit it, then run: php system/ee/eecli.php caravan:import ' . $path . ' --plan=' . $target . ' --media-from=<wp-uploads-dir>');
     }

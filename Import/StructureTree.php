@@ -339,9 +339,12 @@ final class StructureTree
         $isFront = ($reading['show_on_front'] ?? '') === 'page' && (int) ($reading['page_on_front'] ?? 0) === $wpId;
         $sitePages = (new \Sql_structure())->get_site_pages(true, true);
         $parentUri = $parentId && isset($sitePages['uris'][$parentId]) ? $sitePages['uris'][$parentId] : '/';
-        $uri = $isFront ? '/' : $this->structure->create_page_uri($parentUri, $urlTitle);
+        // The address uses the WordPress slug even where EE needed another URL title: EE wants those
+        // unique in the channel, WordPress only under one parent (/contact and /about/contact).
+        $slug = ($this->pages[$wpId]['slug'] ?? '') !== '' ? $this->pages[$wpId]['slug'] : $urlTitle;
+        $uri = $isFront ? '/' : $this->structure->create_page_uri($parentUri, $slug);
         if ($isFront && ($taken = array_search('/', (array) ($sitePages['uris'] ?? []), true)) !== false && (int) $taken !== $entryId) {
-            $uri = $this->structure->create_page_uri('/', $urlTitle); // the site already has a home
+            $uri = $this->structure->create_page_uri('/', $slug); // the site already has a home
             $this->ctx->report->note('structure', "the WordPress front page is at {$uri}: entry #{$taken} is already Structure's home");
         }
         $dupe = $uri === '/' ? false : (new \Sql_structure())->is_duplicate_page_uri($entryId, $uri);
@@ -359,7 +362,7 @@ final class StructureTree
             'template_id'   => $this->template('template_id'),
             'hidden'        => $hidden,
             'listing_cid'   => $listingChannel,
-            'structure_uri' => $isFront ? '' : $urlTitle,
+            'structure_uri' => $isFront ? '' : $slug,
             'parent_id'     => $parentId,
         ];
         $this->structure->set_data($data, true);
@@ -429,6 +432,37 @@ final class StructureTree
         }
     }
 
+    /**
+     * Undo: forget deleted entries' addresses. EE and Structure drop them when an entry goes only
+     * if the entry's channel still has its Structure role, which undo may have given back already
+     * (an import into channels that another import made).
+     *
+     * @param int[] $entryIds
+     */
+    public static function forgetUris(array $entryIds): void
+    {
+        if (! self::available() || ! $entryIds) {
+            return;
+        }
+        $site = (int) ee()->config->item('site_id');
+        $row = ee()->db->select('site_pages')->where('site_id', $site)->get('sites')->row('site_pages');
+        $all = $row ? @unserialize(base64_decode($row)) : null;
+        $changed = false;
+        foreach ($entryIds as $id) {
+            foreach (['uris', 'templates'] as $key) {
+                if (isset($all[$site][$key][$id])) {
+                    unset($all[$site][$key][$id]);
+                    $changed = true;
+                }
+            }
+        }
+        if ($changed) {
+            ee()->db->where('site_id', $site)->update('sites', ['site_pages' => base64_encode(serialize($all))]);
+        }
+        ee()->db->where_in('entry_id', $entryIds)->delete('structure_listings');
+        self::refreshConfig();
+    }
+
     private function load(): void
     {
         require_once PATH_ADDONS . 'structure/mod.structure.php';
@@ -455,6 +489,10 @@ final class StructureTree
             // Structure works from the site_pages EE loaded at boot: refresh it, or the entry
             // deletes that follow would write the stale list (with these pages) back.
             self::refreshConfig();
+        }
+        // Structure's delete can leave a gap in the nested set; with no pages left, close it.
+        if ($present && ee()->db->where('entry_id >', 0)->count_all_results('structure') === 0) {
+            ee()->db->where('entry_id', 0)->update('structure', ['lft' => 1, 'rgt' => 2, 'updated' => ee()->db->select('updated')->where('entry_id', 0)->get('structure')->row('updated')]);
         }
         foreach ($channelRows as $row) {
             $previous = $row['meta']['previous'] ?? null;

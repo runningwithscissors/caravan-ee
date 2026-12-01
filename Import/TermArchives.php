@@ -15,7 +15,8 @@ use BisonDigital\Caravan\Plan\Plan;
  * built from the EE categories' URL titles, so links and the templates agree even when EE had
  * to change a slug.
  *
- * No redirects are needed: the paths are WordPress's own.
+ * No redirects are needed: the paths are WordPress's own. With plain permalinks (/?cat=5) there is
+ * no base in the links: the taxonomy's own is used (/category/…), and the old addresses redirect.
  */
 final class TermArchives
 {
@@ -38,8 +39,11 @@ final class TermArchives
             return self::$cache[$key];
         }
         // WordPress gives private taxonomies (a page builder's own) no archive: neither does Caravan.
+        $plain = (string) ($bundle->manifest()['site']['permalink_structure'] ?? '') === '';
+        $slugs = [];
         $private = [];
         foreach ((array) ($bundle->schema()['taxonomies'] ?? []) as $t) {
+            $slugs[(string) $t['name']] = trim((string) ($t['rewrite_slug'] ?? ''), '/');
             if (isset($t['public']) && ! $t['public']) {
                 $private[(string) $t['name']] = true;
             }
@@ -68,6 +72,7 @@ final class TermArchives
         }
         $cursor->close();
 
+        $reserved = $plain ? self::firstSegments($plan, $bundle) : [];
         $out = [];
         foreach ($terms as $taxonomy => $list) {
             $bases = [];
@@ -78,6 +83,13 @@ final class TermArchives
                 if ($base !== null) {
                     $bases[$base] = ($bases[$base] ?? 0) + 1;
                     $depth = max($depth, count($chain));
+                }
+            }
+            if (! $bases && $plain && $taxonomy !== 'post_format') {
+                $base = $slugs[$taxonomy] ?? '';
+                if (preg_match('#^[a-z0-9_/-]+$#i', $base) && ! isset($reserved[strtolower(strtok($base, '/'))])) {
+                    $bases[$base] = 1;
+                    $depth = max(array_map(fn ($t) => count(self::chain($list, (int) $t['id'])), $list));
                 }
             }
             if (! $bases) {
@@ -94,6 +106,32 @@ final class TermArchives
         }
 
         return self::$cache[$key] = $out;
+    }
+
+    /**
+     * First URL segments the import's own entries use: a base WordPress never had must not cover them.
+     *
+     * @return array<string, true>
+     */
+    private static function firstSegments(Plan $plan, BundleReader $bundle): array
+    {
+        $out = [];
+        foreach ($plan->channels() as $c) {
+            $first = explode('/', trim((string) ($c['url_pattern'] ?? ''), '/'))[0];
+            if ($first !== '' && ! str_contains($first, '{')) {
+                $out[strtolower($first)] = true;
+                continue;
+            }
+            $cursor = $bundle->cursor('content/' . $c['post_type'] . '.ndjson');
+            while (($e = $cursor->next()) !== null) {
+                if (empty($e['parent'])) {
+                    $out[strtolower((string) ($e['slug'] ?? ''))] = true;
+                }
+            }
+            $cursor->close();
+        }
+
+        return $out;
     }
 
     /** Starter template name for a base and depth: archive_category, archive_category_2… */
