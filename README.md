@@ -119,6 +119,10 @@ is WordPress's own path, so archives need no redirects (see **Non-Latin addresse
 A site with plain permalinks (`/?cat=5`) gets its archives at the taxonomy's own base (`/category/…`), and with
 redirects on the old addresses lead there.
 
+When the import brings in comments, `page`, `entry`, `index` and `{prefix}_entry` list each
+entry's approved comments under it, oldest first (EE comments are flat). There is no comment form:
+whether the new site takes comments is up to you.
+
 They are a starting point to edit or replace. Caravan keeps a hash of each: re-import updates
 a starter template (and removes ones the plan no longer needs) and undo deletes it only while
 nobody has changed it. An edited template stays, and the report or undo log says so. Menu
@@ -141,6 +145,11 @@ the setting.
 import would do, without writing: comments by status, the Structure tree (home page, top level in
 menu order, hidden pages, listings, addresses that clash with existing Structure pages, the
 template), the starter templates and the menu snippets.
+
+**Embeds.** WordPress turns a video or post URL on a line of its own into the provider's embed
+code, and caches it after the first view. The export never fetches one, so an embed WordPress had
+not cached arrives as a plain link. The plan warns how many, and the report lists each with its
+entry: view those entries once on the WordPress site, then export and import again.
 
 **Page-builder content.** Builders wrap every heading and paragraph in layers of elements only
 their own CSS and JavaScript understand (on a real Elementor page: 80 divs, 425 attributes for

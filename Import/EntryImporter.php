@@ -208,6 +208,9 @@ final class EntryImporter
         if (! empty($e['content']['render_error'])) {
             $this->ctx->report->note('entries', 'WordPress could not render the content: raw content used');
         }
+        foreach (\BisonDigital\Caravan\Plan\Planner::unresolvedEmbeds($e) as $url) {
+            $this->ctx->report->note('embeds left as links', "{$e['type']}/{$e['slug']}: {$url}");
+        }
         $mapped = [];
         foreach ($this->specs as $spec) {
             if (isset($spec['source']['meta'])) {

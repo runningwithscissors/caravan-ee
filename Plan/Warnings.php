@@ -78,6 +78,19 @@ final class Warnings
             );
         }
 
+        $embeds = 0;
+        foreach ((array) $plan->get('not_mapped', []) as $type => $n) {
+            $embeds += $plan->channel((string) $type) !== null ? (int) ($n['embeds_as_links'] ?? 0) : 0;
+        }
+        if ($embeds > 0) {
+            $out[] = sprintf(
+                '%d embedded %s (videos, posts from other sites) will import as plain links: WordPress had not cached %s when the bundle was made, and the export never fetches one. To keep them, view those entries once on the WordPress site (WordPress caches each embed then) and export again. The report lists them.',
+                $embeds,
+                $embeds === 1 ? 'item' : 'items',
+                $embeds === 1 ? 'it' : 'them'
+            );
+        }
+
         array_push($out, ...self::movedListings($plan, $structure, $listed));
 
         return $out;

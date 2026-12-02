@@ -200,6 +200,7 @@ final class StarterTemplates
     {
         $group = $layout['group'];
         $structureOn = ! empty($this->ctx->plan->get('structure')['enabled']) && StructureTree::available();
+        $comments = $this->comments();
         $out = [];
         $out['_layout'] = [self::fill('_layout', [
             'MAIN_NAV'   => $structureOn ? '<nav>{exp:structure:nav max_depth="2" show_depth="2" current_class="here"' . $this->navExclude() . '}</nav>' : '',
@@ -207,7 +208,7 @@ final class StarterTemplates
         ]), null];
         if ($layout['page']) {
             $types = (array) ($this->ctx->plan->get('structure')['page_channels'] ?? []);
-            $out['page'] = [self::fill('page', ['GROUP' => $group, 'PAGE_FIELDS' => $this->branches($types, false)]), null];
+            $out['page'] = [self::fill('page', ['GROUP' => $group, 'PAGE_FIELDS' => $this->branches($types, false), 'COMMENTS' => $comments]), null];
         }
         if ($layout['entry']) {
             $out['entry'] = [self::fill('entry', [
@@ -215,6 +216,7 @@ final class StarterTemplates
                 'GROUP'         => $group,
                 'ENTRY_PARAMS'  => 'dynamic="yes"',
                 'ENTRY_BRANCHES' => $this->branches($layout['entry'], true),
+                'COMMENTS'      => $comments,
             ]), null];
         }
         if (in_array('index', $layout['templates'], true) && ! $layout['root']) {
@@ -226,6 +228,7 @@ final class StarterTemplates
                 'GROUP'         => $group,
                 'ENTRY_PARAMS'  => 'channel="' . implode('|', $channels) . '" url_title="{segment_1}" dynamic="no"',
                 'ENTRY_BRANCHES' => $this->branches($layout['root'], true),
+                'COMMENTS'      => $comments,
             ]), null];
         }
         foreach ($layout['routed'] as $prefix => $c) {
@@ -236,6 +239,7 @@ final class StarterTemplates
                 'PREFIX'        => $prefix,
                 'LIST_FIELDS'   => ($f = $this->field($c['post_type'], 'excerpt')) ? '{' . $f . '}' : '',
                 'ENTRY_FIELDS'  => $this->fields($c['post_type'], true),
+                'COMMENTS'      => $comments,
             ];
             // Three routes: EE's optional route segments still need the slash, so /project alone
             // would not match /project/{page:pagination}. The entry route comes last (order 1), or
@@ -280,6 +284,33 @@ final class StarterTemplates
         }
 
         return $out;
+    }
+
+    /**
+     * An entry's comments, read-only, when this import brings comments into EE's Comment module.
+     * The block sits inside the entry's {exp:channel:entries}, which parses first and fills in
+     * {entry_id} and {comment_total}; the Comment module's own variables ({name}, {comment},
+     * {comment_date}) are not channel variables, so they reach {exp:comment:entries} untouched.
+     * EE comments are flat (replies were flattened on import), so they list oldest first. No
+     * comment form: whether the site takes new comments is the developer's call.
+     */
+    private function comments(): string
+    {
+        if (empty($this->ctx->plan->get('comments')['import']) || ! CommentImporter::available()) {
+            return '';
+        }
+
+        return <<<'EE'
+            {if comment_total > 0}
+            <section class="comments">
+            <h2>Comments</h2>
+            {exp:comment:entries entry_id="{entry_id}" dynamic="no" sort="asc" limit="500"}
+            <article class="comment"><p class="meta">{name} · {comment_date format="%F %j, %Y"}</p>
+            {comment}</article>
+            {/exp:comment:entries}
+            </section>
+            {/if}
+            EE;
     }
 
     /** One entry in an archive list: its title linked to wherever the starter templates show it. */

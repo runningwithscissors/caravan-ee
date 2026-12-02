@@ -135,7 +135,7 @@ final class Output
         }
 
         $notes = [];
-        $keys = ['comments_open', 'template', 'password_protected', 'builder_content', 'render_errors'];
+        $keys = ['comments_open', 'template', 'password_protected', 'builder_content', 'render_errors', 'embeds_as_links'];
         if (empty($data['seo']['enabled'])) {
             $keys[] = 'seo';
         }

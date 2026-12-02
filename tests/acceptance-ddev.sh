@@ -39,7 +39,7 @@ schan_pristine=$(q "SELECT GROUP_CONCAT(CONCAT(channel_id,':',type,':',template_
 
 # 1. Bundle gate ------------------------------------------------------------------------------
 out=$(ee caravan:plan $B --plan=$T/plan.json)
-[[ "$out" == *"Bundle verified"*"content/service | 3"* ]] && r PASS "caravan:plan prints site, versions and counts" "$(echo "$out" | sed -n '2,3p' | tr -s ' ' | tr '\n' ';')" || r FAIL "plan summary" "$out"
+[[ "$out" == *"Bundle verified"*"content/service | 3"* && "$out" == *"Warning: 2 embedded items"*"will import as plain links"* ]] && r PASS "caravan:plan prints site, versions and counts, and warns that the 2 embeds WordPress had not cached will import as links" "$(echo "$out" | sed -n '2,3p' | tr -s ' ' | tr '\n' ';')" || r FAIL "plan summary" "$out"
 
 x php $A/tests/acceptance/checks.php variants $C/$B $T >/dev/null
 tamper=$(ee caravan:plan $T/tamper | grep -- '- ')
@@ -196,11 +196,12 @@ left=$(x php $A/tests/acceptance/checks.php old-links wordpress-test.ddev.site)
 unlisted=0; for u in $left; do x "grep -qF -- '$u ' $dir/report.md" || unlisted=$((unlisted+1)); done
 rewritten=$(x "grep -oE 'links to the old site rewritten \| [0-9]+' $dir/report.md" | grep -oE '[0-9]+$')
 forms=$(x "grep -c 'WordPress comment form, submits to' $dir/report.md; grep -c 'WordPress search block' $dir/report.md" | tr '\n' ' ')
+embeds=$(x "awk '/^## Embeds imported as plain links/{on=1;next} /^## /{on=0} on && /^- [a-z_]+\/[^:]+: https?:/' $dir/report.md" | wc -l | tr -d ' ')
 redirects=$(x "tail -n +2 $dir/redirects.csv | wc -l" | tr -d ' ')
 # With MetaCraft, SEO is imported: the report must not list it as "not imported".
 stale=0; [[ "$(x php $A/tests/acceptance/checks.php table-exists exp_metacraft_entries)" == yes ]] && stale=$(x "grep -c 'with SEO values' $dir/report.md" | tr -d ' ')
 expected=$(x php $A/tests/acceptance/checks.php redirects-expected $C/$B)
-[[ "$redirects" == "$expected" && "$md" == *$'\n'1 && "$stale" == 0 && "${rewritten:-0}" -gt 0 && "$unlisted" == 0 && "$forms" == "1 2 " ]] && r PASS "report.md lists fallbacks, unresolved references and the forms to rebuild (search, comment); ${rewritten:-0} links to the old site rewritten, the $(echo $left | wc -w | tr -d ' ') left each listed with a reason (SEO not listed as missing); redirects.csv has one row per permalink and old slug" "$(echo $md | cut -d' ' -f1) report sections; redirects.csv rows $redirects (expected $expected)" || r FAIL "report" "md=$md redirects=$redirects expected=$expected"
+[[ "$redirects" == "$expected" && "$md" == *$'\n'1 && "$stale" == 0 && "${rewritten:-0}" -gt 0 && "$unlisted" == 0 && "$forms" == "1 2 " && "$embeds" == 2 ]] && r PASS "report.md lists fallbacks, unresolved references, the forms to rebuild (search, comment) and the 2 embeds left as links; ${rewritten:-0} links to the old site rewritten, the $(echo $left | wc -w | tr -d ' ') left each listed with a reason (SEO not listed as missing); redirects.csv has one row per permalink and old slug" "$(echo $md | cut -d' ' -f1) report sections; redirects.csv rows $redirects (expected $expected)" || r FAIL "report" "md=$md redirects=$redirects expected=$expected embeds=$embeds"
 
 # 12. Members: match-or-create ----------------------------------------------------------------
 ee caravan:undo --force >/dev/null
@@ -372,20 +373,24 @@ dry=$(ee caravan:import $B --plan=$P19 --media-from=$MEDIA --dry-run)
 
 out=$(ee caravan:import $B --plan=$P19 --media-from=$MEDIA)
 J=$(latest_job)
-fails=""; n=0
+fails=""; n=0; shown=0
 first=""
 for u in $(x php $CK caravan-pages) $(x php $CK route-urls service services); do
   first=${first:-$u}
   n=$((n+1)); page=$(curl -sk "$U$u" | tr -d '\n'); code=$(curl -sk -o /dev/null -w '%{http_code}' "$U$u")
-  [[ "$code" == 200 && "$page" == *"<h1>"* && "$page" == *'<header class="site">'*'<nav><ul'* ]] || fails="$fails $u:$code"
+  [[ "$code" == 200 && "$page" == *"<h1>"* && "$page" == *'<header class="site">'*'<nav><ul'* && "$page" != *'{exp:comment'* && "$page" != *'{comment}'* ]] || fails="$fails $u:$code"
+  shown=$(( shown + $(echo "$page" | grep -o '<article class="comment">' | wc -l) ))
 done
+# Every approved comment on a public entry shows once, on its page (pending ones stay hidden, and
+# so does the password-protected post, imported closed).
+open_comments=$(q "SELECT COUNT(*) FROM exp_comments c JOIN exp_channel_titles t USING (entry_id) WHERE c.status = 'o' AND t.status = 'open'")
 # A channel list's later pages are the list, not an entry called "P20"; an unknown entry is a 404.
 list=$(x php $CK route-urls service services | tr ' ' '\n' | sed -n 1p | cut -d/ -f2)
 lp=$(curl -sk -w 'HTTP:%{http_code}' "$U/$list/P20"); lmiss=$(curl -sk -o /dev/null -w '%{http_code}' "$U/$list/no-such-entry")
 [[ "$lp" == *'<div class="listing">'*"HTTP:200" && "$lmiss" == 404 ]] || fails="$fails /$list/P20:${lp##*HTTP:} /$list/no-such-entry:$lmiss"
 snip=$(q "SELECT snippet_name FROM exp_snippets WHERE snippet_name LIKE 'caravan_menu_%' ORDER BY snippet_name" | tr '\n' ' ')
 footer=$(curl -sk "$U$first" | tr -d '\n' | grep -o '<footer class="site">.*</footer>' | grep -c '<nav> *<ul> *<li><a ')
-[[ "$out" == *"Import finished"* && "$out" == *"Entries: "* && "$out" != *'{"'* && $n -gt 40 && -z "$fails" && -n "$snip" && "$footer" == 1 ]] && r PASS "into a site with no templates: every Structure page, every post (listed under Blog) and every service (template route, Strict URLs on) returns 200 with the main menu; the footer menu snippet is on the page; the CLI summary is sentences" "$n URLs fetched; snippets: $snip" || r FAIL "starter templates render" "n=$n fails=[$(echo $fails | cut -c1-300)] snippets=[$snip] footer=$footer $(echo "$out" | grep -iE 'failed|error' | head -2)"
+[[ "$out" == *"Import finished"* && "$out" == *"Entries: "* && "$out" != *'{"'* && $n -gt 40 && -z "$fails" && -n "$snip" && "$footer" == 1 && "$shown" == "$open_comments" ]] && r PASS "into a site with no templates: every Structure page, every post (listed under Blog) and every service (template route, Strict URLs on) returns 200 with the main menu and its approved comments; the footer menu snippet is on the page; the CLI summary is sentences" "$n URLs fetched; comments shown $shown of $open_comments approved; snippets: $snip" || r FAIL "starter templates render" "n=$n fails=[$(echo $fails | cut -c1-300)] snippets=[$snip] footer=$footer comments=$shown/$open_comments $(echo "$out" | grep -iE 'failed|error' | head -2)"
 
 # Category and tag archives at their WordPress URLs (nested three deep in the fixture); links to
 # them in content now point there, so the report lists none as an archive page left unchanged.
@@ -412,7 +417,7 @@ J=$(latest_job); kept=$(x "tail -1 $TPL/page.html"); noted=$(x "grep -c '$G/page
 undo=$(ee caravan:undo --force)
 left=$(q "SELECT GROUP_CONCAT(t.template_name) FROM exp_templates t JOIN exp_template_groups g USING (group_id) WHERE g.group_name = '$G'")
 snip_left=$(q "SELECT COUNT(*) FROM exp_snippets WHERE snippet_name LIKE 'caravan_menu_%'")
-[[ "$kept" == "<!-- edited -->" && "$noted" == 1 && "$left" == page && "$snip_left" == 0 && "$undo" == *"Kept starter template $G/page"* ]] && r PASS "an edited starter template survives re-import (reported) and undo, which removes every other starter template and the snippets and keeps the group" "left in $G: $left; snippets left $snip_left" || r FAIL "edited starter template" "kept=$kept noted=$noted left=$left snippets=$snip_left"
+[[ "$kept" == "<!-- edited -->" && "$noted" == 1 && "$left" == page && "$snip_left" == 0 && "$undo" == *"Kept starter template $G/page"* ]] && r PASS "an edited starter template survives re-import (reported) and undo, which removes every other starter template and the snippets and keeps the group" "left in $G: $left; snippets left $snip_left" || r FAIL "edited starter template" "kept=$kept noted=$noted left=$left snippets=$snip_left $(echo "$undo" | grep -E 'Kept snippet' | head -2 | tr '\n' ' ')"
 x rm -rf $TPL; q "DELETE t, g FROM exp_templates t JOIN exp_template_groups g USING (group_id) WHERE g.group_name = '$G'" >/dev/null
 
 ee caravan:import $B --plan=$P19 --media-from=$MEDIA >/dev/null

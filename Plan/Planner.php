@@ -388,6 +388,7 @@ final class Planner
                 'seo'                => $s['seo'],
                 'builder_content'    => $s['builder'],
                 'render_errors'      => $s['render_errors'],
+                'embeds_as_links'    => $s['embeds'],
                 'meta_other'         => array_diff_key($s['meta_other'], array_flip(array_column(self::META_FIELDS[$type] ?? [], 0))),
             ];
         }
@@ -503,6 +504,24 @@ final class Planner
      *
      * @return array<string, array>
      */
+    /**
+     * Embeds WordPress had not cached when the bundle was made: the export never fetches one, so
+     * `rendered` has the plain link (bundle `content.embeds[].resolved` null).
+     *
+     * @return string[] their URLs
+     */
+    public static function unresolvedEmbeds(array $e): array
+    {
+        $out = [];
+        foreach ((array) ($e['content']['embeds'] ?? []) as $m) {
+            if (($m['resolved'] ?? null) === null && ! empty($m['url'])) {
+                $out[] = (string) $m['url'];
+            }
+        }
+
+        return $out;
+    }
+
     private function scanEntries(): array
     {
         $out = [];
@@ -510,7 +529,7 @@ final class Planner
             $s = [
                 'statuses' => [], 'body' => 0, 'excerpt' => 0, 'featured' => 0, 'parent' => 0,
                 'sticky' => 0, 'comments_open' => 0, 'template' => 0, 'password' => 0, 'seo' => 0,
-                'builder' => 0, 'render_errors' => 0, 'meta_other' => [], 'field_names' => [], 'seo_fallback' => [], 'forms' => 0, 'shop' => [],
+                'builder' => 0, 'render_errors' => 0, 'embeds' => 0, 'meta_other' => [], 'field_names' => [], 'seo_fallback' => [], 'forms' => 0, 'shop' => [],
             ];
             $shopPages = array_flip(array_filter(array_map('intval', (array) ($this->bundle->manifest()['site']['woocommerce_pages'] ?? []))));
             $cursor = $this->bundle->cursor("content/{$type}.ndjson");
@@ -534,6 +553,7 @@ final class Planner
                 }
                 $s['builder'] += str_starts_with((string) ($e['content']['format'] ?? ''), 'builder:') ? 1 : 0;
                 $s['render_errors'] += ! empty($e['content']['render_error']) ? 1 : 0;
+                $s['embeds'] += count(self::unresolvedEmbeds($e));
                 if (($shop = self::shopPage($e, $shopPages)) !== null) {
                     $s['shop'][] = ['id' => (int) $e['id'], 'post_type' => $type, 'title' => (string) ($e['title'] ?? ''), 'why' => "WooCommerce {$shop} page"];
                 }

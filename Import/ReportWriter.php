@@ -82,6 +82,7 @@ final class ReportWriter
             'entries left out (skip_entries in the plan)'   => ['Entries left out', 'Listed under skip_entries in the plan: WooCommerce\'s pages only work with its products, which are not imported. Remove an entry from the list to import it.'],
             'redirect plugin rules not imported'            => ['Redirects from the old site not imported', 'Rules a WordPress redirect plugin kept that EE cannot match the same way. Recreate the ones still needed by hand.'],
             'WordPress links left in content'               => ['Links to WordPress pages left in content', 'These still point at the old site. Redirect them with redirects.csv, or rewrite them once the EE URLs are final.'],
+            'embeds left as links'                          => ['Embeds imported as plain links', 'WordPress had not cached these embeds when the bundle was made, and the export never fetches one. View each entry once on the WordPress site, export again and re-import; or paste the embed code into the entry here. (Some services, such as Facebook and Instagram, never embed without an access token.)'],
             'forms to rebuild'                              => ['Forms to rebuild', 'WordPress forms post to WordPress, so they cannot submit once the site moves. Rebuild each one in ExpressionEngine (content.forms = remove takes them out of the content).'],
             'seo settings not imported'                     => ['SEO settings not imported', 'Indexing settings another plugin kept for the source site. A migration does not copy them: on the trial site they would have hidden the whole blog from search engines. Set robots per entry in MetaCraft where wanted.'],
             'starter templates'                             => ['Starter templates left alone', 'Caravan never changes or deletes a starter template once someone has edited it.'],
@@ -107,6 +108,7 @@ final class ReportWriter
             'password_protected' => 'password-protected (EE has no per-entry password: status set by password_protected in the plan)',
             'builder_content'    => 'built with a page builder (' . ($this->ctx->plan->contentSetting('builder_html') === 'clean' ? 'cleaned to plain HTML; the original is in the hidden *_builder_html field' : 'imported as rendered HTML') . ')',
             'render_errors'      => 'that WordPress could not render',
+            'embeds_as_links'    => 'embeds imported as plain links (not in WordPress\'s oEmbed cache at export)',
         ];
         if (! empty($this->ctx->plan->get('seo', [])['enabled'])) {
             unset($labels['seo']); // imported into MetaCraft: counted under "seo" above

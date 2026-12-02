@@ -298,3 +298,27 @@ Ten plugins on a WordPress site; fixed with Caravan for WordPress 0.4.0 (bundle 
   WordPress site no longer gets the first one's starter page template in Structure. Number
   fields: EE refuses `field_step` "any"; empty (or the source's step) now.
 - Not done: translation links (EE has no languages without a multilingual add-on).
+
+## Fourth trial, WordPress's Theme Unit Test data at volume (2026-12-02)
+The third trial's site plus WordPress's official Theme Unit Test data (39 posts, 18 pages, 37
+images), WooCommerce's sample products and 3,000 generated posts with 300 images, 40 categories
+and 200 tags. Export: 12 s for 3,108 posts. Import: 86 s, then 4 min for a re-import that changes
+nothing. Every post, page and event address answered as on WordPress; the 502s in the first crawl
+were the local server under six parallel requests.
+- Imported comments were invisible: the starter templates did not show them. They do now
+  (`StarterTemplates::comments()`): the block sits inside the entry's `{exp:channel:entries}`,
+  which parses first; the Comment module's variables are not channel variables.
+- Embeds WordPress had not cached became bare links with no word anywhere. The plan now warns
+  (`not_mapped.embeds_as_links`) and the report lists each. With the cache warm (the crawl viewed
+  the posts), a re-export brought YouTube and Twitter embeds through.
+- As designed, not bugs: WooCommerce products stay in WordPress; a post split with
+  `<!--nextpage-->` shows all its pages at once; a post with no title gets its URL title as title
+  (EE requires one); a published page under a draft page answers in EE (WordPress 404s it).
+- The trial ran beside landscaping in one EE site, so its category and tag archives could not
+  take /category/ and /tag/ (landscaping's routes); the report said so under "Starter templates
+  left alone".
+- Restoring the test site after the suite: move the suite's leftover template and snippet files
+  aside *before* any request to the site. EE turns a snippet file with no database row into a
+  snippet on the next request, and Caravan then leaves it alone as someone else's, so the next
+  suite run fails "edited starter template" (6 snippets left after undo). From a clean start the
+  suite passes 46/46.

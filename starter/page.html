@@ -5,6 +5,7 @@
 {if structure:parent:title}<div class="crumbs"><a href="{structure:parent:url}">{structure:parent:title}</a> ›</div>{/if}
 <h1>{title}</h1>
 [[PAGE_FIELDS]]
+[[COMMENTS]]
 {if no_results}{redirect="404"}{/if}
 {/exp:channel:entries}
 {if structure:child_listing:short_name}
