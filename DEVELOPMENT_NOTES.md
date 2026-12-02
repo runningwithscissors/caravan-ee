@@ -322,3 +322,21 @@ were the local server under six parallel requests.
   snippet on the next request, and Caravan then leaves it alone as someone else's, so the next
   suite run fails "edited starter template" (6 snippets left after undo). From a clean start the
   suite passes 46/46.
+
+## Fifth trial: a real import of plugin data (2026-12-02)
+
+caravan-trial3 exported with Caravan for WordPress 0.5.0 (Pods, Meta Box, WooCommerce fixtures)
+and imported for real beside the fixture site (EE snapshot before-trial-5, files in
+caravan-ee-backups/before-trial-5-files.tgz). 3,180 entries in about 5 minutes, no errors.
+
+- Products: 24 entries; every field type landed as exported (select, number, toggle, date, text,
+  url, textarea), variations and attributes as Grid rows (a disabled variation keeps `enabled`
+  off), the gallery as a File Grid, upsells and cross-sells as relationships, downloads as rows.
+- EE number columns are `float DEFAULT 0`, so an empty price is stored as 0, as when an editor
+  leaves a number field blank. `{if product_regular_price}` still reads it as empty; only a
+  product that really costs 0 is indistinguishable.
+- Fixed: the plan note and report said WooCommerce's pages were left out because products are not
+  imported; they are now (format 1.2 from WordPress 0.5.0).
+- Open (not built): starter templates show title, body, featured image and the post meta fields
+  of Planner::META_FIELDS, never field groups (ACF, Pods, Meta Box, WooCommerce), so a product
+  page shows no price. Product category thumbnails are term meta, not imported.

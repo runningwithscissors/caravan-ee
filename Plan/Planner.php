@@ -81,7 +81,7 @@ final class Planner
      */
     public const LINKED_TYPES = ['tribe_venue' => 'tribe_events', 'tribe_organizer' => 'tribe_events'];
 
-    /** WooCommerce pages that only work with its products and cart (manifest site.woocommerce_pages, format 1.2). */
+    /** WooCommerce's store screens: shop, cart, checkout, account (manifest site.woocommerce_pages, format 1.2). */
     private const WOOCOMMERCE_PAGES = ['shop' => 'shop', 'cart' => 'cart', 'checkout' => 'checkout', 'myaccount' => 'account'];
 
     private BundleReader $bundle;
@@ -464,7 +464,7 @@ final class Planner
         ] + $this->commentsPlan() + $this->structurePlan($types, $channels) + $this->templatesPlan($channels) + $this->attachmentPages() + [
             'skip_entries'            => [
                 'entries' => $this->skippedEntries($stats),
-                'note'    => 'Entries left out of the import: WooCommerce\'s shop, cart, checkout and account pages only work with its products, which Caravan does not import. Remove one to import it anyway.',
+                'note'    => 'Entries left out of the import: WooCommerce\'s shop, cart, checkout and account pages are its own store screens, which EE has no equivalent for (products, when the bundle has them, import as a channel of their own). Remove one to import it anyway.',
             ],
             'password_protected'      => [
                 'status' => 'closed',
