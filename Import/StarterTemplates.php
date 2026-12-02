@@ -338,7 +338,8 @@ final class StarterTemplates
     private function fields(string $type, bool $dated): string
     {
         $lines = [];
-        $meta = $this->metaFields($type);
+        $specs = $this->metaSpecs($type);
+        $meta = array_map(fn ($spec) => (string) $spec['name'], $specs);
         $start = $meta['_EventStartDateUTC'] ?? null;
         if ($start !== null) {
             // An event: when it happens, not when it was published.
@@ -368,9 +369,27 @@ final class StarterTemplates
         } elseif ($dated) {
             $lines[] = '<p class="meta">{entry_date format="%F %j, %Y"}</p>';
         }
-        foreach (['_EventCost' => 'Cost', '_EventURL' => 'Website'] as $key => $label) {
-            if (isset($meta[$key])) {
-                $lines[] = '{if ' . $meta[$key] . '}<p>' . $label . ': ' . ($key === '_EventURL' ? '<a href="{' . $meta[$key] . '}">{' . $meta[$key] . '}</a>' : '{' . $meta[$key] . '}') . '</p>{/if}';
+        // The other post meta fields (Planner::META_FIELDS): a venue, its address, a cost…
+        foreach ($specs as $key => $spec) {
+            if (in_array($key, ['_EventStartDateUTC', '_EventEndDateUTC', '_EventAllDay', '_EventTimezone'], true)) {
+                continue;
+            }
+            $f = (string) $spec['name'];
+            $label = htmlspecialchars((string) $spec['label'], ENT_QUOTES, 'UTF-8');
+            switch ($spec['type']) {
+                case 'relationship':
+                    $target = $this->ctx->plan->channel((string) (($spec['settings']['post_types'] ?? [])[0] ?? ''));
+                    $prefix = preg_match('#^/([a-z0-9][a-z0-9_-]*)/\{url_title\}$#i', (string) ($target['url_pattern'] ?? ''), $m) ? strtolower($m[1]) : null;
+                    $name = $prefix !== null ? '<a href="{path=\'' . $prefix . '/{' . $f . ':url_title}\'}">{' . $f . ':title}</a>' : '{' . $f . ':title}';
+                    $lines[] = '{' . $f . '}<p>' . $label . ': ' . $name . '</p>{/' . $f . '}';
+                    break;
+                case 'url':
+                    $lines[] = '{if ' . $f . '}<p>' . $label . ': <a href="{' . $f . '}">{' . $f . '}</a></p>{/if}';
+                    break;
+                case 'text':
+                case 'email_address':
+                    $lines[] = '{if ' . $f . '}<p>' . $label . ': {' . $f . '}</p>{/if}';
+                    break;
             }
         }
         if ($f = $this->field($type, 'featured_media')) {
@@ -405,14 +424,14 @@ final class StarterTemplates
         return count($out) <= $max ? array_keys($out) : [];
     }
 
-    /** @return array<string, string> post meta key → the EE field it went into (Planner::META_FIELDS) */
-    private function metaFields(string $type): array
+    /** @return array<string, array> post meta key → the spec of the EE field it went into (Planner::META_FIELDS) */
+    private function metaSpecs(string $type): array
     {
         $out = [];
         foreach ((array) ($this->ctx->plan->channel($type)['field_groups'] ?? []) as $key) {
             foreach ((array) ($this->ctx->plan->fieldGroup($key)['fields'] ?? []) as $spec) {
                 if (isset($spec['source']['meta']) && Plan::imports($spec) && empty($spec['hidden'])) {
-                    $out[(string) $spec['source']['meta']] = (string) $spec['name'];
+                    $out[(string) $spec['source']['meta']] = $spec;
                 }
             }
         }

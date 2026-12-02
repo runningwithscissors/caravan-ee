@@ -291,6 +291,10 @@ Ten plugins on a WordPress site; fixed with Caravan for WordPress 0.4.0 (bundle 
 - Redirection's rules are exported (`redirects.ndjson`); plain ones import with their own status
   even with `redirects.enabled` off (they were live on the old site), the rest are reported.
 - `Warnings::movedListings()` crashed on a freshly built plan (listings is an object there).
-- Not done: Pods field values, venues and organizers as channels of their own, translation links.
-- Two sites in one EE: the second site's pages use the Structure template the site already has
-  (`structure.template_id`), which reads the first site's fields.
+- Then (same day): Pods fields arrive as ACF-shaped field groups (`source: pods`), so they map
+  with no importer changes. The Events Calendar's venues and organizers import as channels
+  without addresses (`Planner::LINKED_TYPES`: free TEC sends /venue/… to the home page), linked
+  from each event by relationship fields (meta source `{meta: key, ids: true}`). A second
+  WordPress site no longer gets the first one's starter page template in Structure. Number
+  fields: EE refuses `field_step` "any"; empty (or the source's step) now.
+- Not done: translation links (EE has no languages without a multilingual add-on).

@@ -44,7 +44,7 @@ final class Planner
 
     /**
      * Post meta with a known meaning, per post type, imported into fields of their own:
-     * [meta key, field name hint, label, EE type, extra source settings].
+     * [meta key, field name hint, label, EE type, extra source settings, field settings].
      */
     public const META_FIELDS = [
         'tribe_events' => [ // The Events Calendar
@@ -52,10 +52,34 @@ final class Planner
             ['_EventEndDateUTC', 'end', 'End', 'date', ['utc' => true, 'timezone' => '_EventTimezone']],
             ['_EventAllDay', 'all_day', 'All day', 'toggle', []],
             ['_EventTimezone', 'timezone', 'Time zone', 'text', []],
+            ['_EventVenueID', 'venue', 'Venue', 'relationship', ['ids' => true], ['post_types' => ['tribe_venue'], 'multiple' => false, 'max' => 1]],
+            ['_EventOrganizerID', 'organizers', 'Organizers', 'relationship', ['ids' => true], ['post_types' => ['tribe_organizer'], 'multiple' => true]],
             ['_EventCost', 'cost', 'Cost', 'text', []],
             ['_EventURL', 'website', 'Event website', 'url', []],
         ],
+        'tribe_venue' => [
+            ['_VenueAddress', 'address', 'Address', 'text', []],
+            ['_VenueCity', 'city', 'City', 'text', []],
+            ['_VenueStateProvince', 'state_province', 'State or province', 'text', []],
+            ['_VenueState', 'state', 'State', 'text', []],
+            ['_VenueProvince', 'province', 'Province', 'text', []],
+            ['_VenueZip', 'postal_code', 'Postal code', 'text', []],
+            ['_VenueCountry', 'country', 'Country', 'text', []],
+            ['_VenuePhone', 'phone', 'Phone', 'text', []],
+            ['_VenueURL', 'website', 'Website', 'url', []],
+        ],
+        'tribe_organizer' => [
+            ['_OrganizerPhone', 'phone', 'Phone', 'text', []],
+            ['_OrganizerEmail', 'email', 'Email', 'email_address', []],
+            ['_OrganizerWebsite', 'website', 'Website', 'url', []],
+        ],
     ];
+
+    /**
+     * Types WordPress keeps private but shows as part of another type's entries: imported when
+     * that type is (The Events Calendar's venues and organizers have pages of their own too).
+     */
+    public const LINKED_TYPES = ['tribe_venue' => 'tribe_events', 'tribe_organizer' => 'tribe_events'];
 
     /** WooCommerce pages that only work with its products and cart (manifest site.woocommerce_pages, format 1.2). */
     private const WOOCOMMERCE_PAGES = ['shop' => 'shop', 'cart' => 'cart', 'checkout' => 'checkout', 'myaccount' => 'account'];
@@ -101,6 +125,11 @@ final class Planner
         $imports = [];
         foreach ($types as $type => $pt) {
             $imports[$type] = self::defaultImport($pt);
+        }
+        foreach (self::LINKED_TYPES as $type => $parent) {
+            if (isset($imports[$type], $imports[$parent]) && ! $imports[$type]['import'] && $imports[$parent]['import']) {
+                $imports[$type] = ['import' => true, 'why' => null];
+            }
         }
 
         // ------------------------------------------------------------ category groups
@@ -286,9 +315,10 @@ final class Planner
                 $groupKeys[] = $coreKey;
             }
             $metaFields = [];
-            foreach (self::META_FIELDS[$type] ?? [] as [$metaKey, $hint, $fieldLabel, $eeType, $extra]) {
+            foreach (self::META_FIELDS[$type] ?? [] as $def) {
+                [$metaKey, $hint, $fieldLabel, $eeType, $extra, $settings] = $def + [5 => []];
                 if (isset($s['meta_other'][$metaKey])) {
-                    $spec = $this->coreSpec('meta:' . $type, $name . '_' . $hint, $fieldLabel, $eeType, ['meta' => $metaKey] + $extra);
+                    $spec = $this->coreSpec('meta:' . $type, $name . '_' . $hint, $fieldLabel, $eeType, ['meta' => $metaKey] + $extra, $settings);
                     if ($eeType === 'date') {
                         $spec['acf_type'] = 'date_time_picker'; // a moment, shown in each visitor's time zone
                     }
@@ -314,7 +344,9 @@ final class Planner
                 'post_type'         => $type,
                 'name'              => $name,
                 'title'             => $label,
-                'url_pattern'       => self::defaultPattern($pt, $name, (string) ($manifest['site']['permalink_structure'] ?? '')),
+                // A linked type WordPress keeps private has no page of its own there (free The
+                // Events Calendar sends /venue/… to the home page): none here either.
+                'url_pattern'       => isset(self::LINKED_TYPES[$type]) && empty($pt['public']) ? '' : self::defaultPattern($pt, $name, (string) ($manifest['site']['permalink_structure'] ?? '')),
                 'entries'           => $this->bundle->count('content', $type),
                 'statuses'          => $s['statuses'],
                 'reuse_existing_id' => $reuse,
@@ -675,8 +707,16 @@ final class Planner
         // Templates: what the site already uses for Structure pages and listings (one that still
         // exists), else the starter templates when Caravan will create them.
         $pre = ee()->db->dbprefix;
-        $tpl = fn (string $role) => (int) ee()->db->query("SELECT sc.template_id FROM {$pre}structure_channels sc JOIN {$pre}templates t ON t.template_id = sc.template_id WHERE sc.site_id = ? AND sc.type = ? LIMIT 1", [$this->siteId, $role])->row('template_id');
         $starter = ! empty($this->templatesPlan($channels)['templates']['create']);
+        // Not a starter template Caravan wrote for another WordPress site: it shows that site's
+        // fields, so this site's pages would render empty. Its own starter templates instead.
+        $tpl = function (string $role) use ($pre, $starter) {
+            $id = (int) ee()->db->query("SELECT sc.template_id FROM {$pre}structure_channels sc JOIN {$pre}templates t ON t.template_id = sc.template_id WHERE sc.site_id = ? AND sc.type = ? LIMIT 1", [$this->siteId, $role])->row('template_id');
+            $foreign = $id && ee()->db->where('kind', 'template')->where('ee_id', $id)->where('created_by_caravan', 1)
+                ->where('source_site !=', $this->bundle->sourceSite())->count_all_results(CARAVAN_TABLE_PREFIX . 'ids');
+
+            return $foreign && $starter ? 0 : $id;
+        };
         $main = $this->mainMenu();
 
         return ['structure' => [

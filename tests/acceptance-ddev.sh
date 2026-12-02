@@ -504,10 +504,10 @@ pl_out=$(ee caravan:import $T/plugins --plan=$PL --media-from=$MEDIA)
 [[ "$(q "SELECT COUNT(*) FROM exp_channel_titles WHERE url_title='page-b'")" == 0 ]] || pl_fail="$pl_fail cart-page-imported"
 pl_r=$(curl -sk -o /dev/null -w '%{http_code} %{redirect_url}' "$U/old-sample"); [[ "$pl_r" == "301 $U/sample-page" ]] || pl_fail="$pl_fail old-sample($pl_r)"
 pl_list=$(curl -sk -w 'HTTP:%{http_code}' "$U/events" | tr -d '\n'); [[ "$pl_list" == *"Ink workshop"*"HTTP:200" ]] || pl_fail="$pl_fail events(${pl_list##*HTTP:})"
-pl_ev=$(curl -sk "$U/event/ink-workshop" | tr -d '\n'); [[ "$pl_ev" == *"March 5, 2027, 6:00 pm – March 5, 2027, 8:00 pm"*"Cost: 15"*"EVENTBODY"* ]] || pl_fail="$pl_fail event-page($(echo "$pl_ev" | grep -o '<p class="meta">[^<]*'))"
+pl_ev=$(curl -sk "$U/event/ink-workshop" | tr -d '\n'); [[ "$pl_ev" == *"March 5, 2027, 6:00 pm – March 5, 2027, 8:00 pm"*"Venue: Town Hall"*"Cost: 15"*"EVENTBODY"* ]] || pl_fail="$pl_fail event-page($(echo "$pl_ev" | grep -o '<p class="meta">[^<]*'))"
 pl_rep=$(x "grep -c 'old-pattern' $C/system/user/cache/caravan/jobs/$(latest_job)/report.md"); [[ "$pl_rep" -ge 1 ]] || pl_fail="$pl_fail pattern-not-reported"
 ee caravan:undo --force >/dev/null
-[[ "$pl_out" == *"Import finished"* && -z "$pl_fail" ]] && r PASS "plugin data (1.2): a WooCommerce cart page is left out; Polylang's language taxonomy makes no category group (and a warning says languages share channels); an event's start and end show in its own time zone; its list answers at /events as in WordPress; a plain Redirection rule redirects with redirects off and a pattern rule is reported" "/old-sample → /sample-page" || r FAIL "plugin data" "$pl_fail $(echo "$pl_out" | grep -iE 'failed' | head -1)"
+[[ "$pl_out" == *"Import finished"* && -z "$pl_fail" ]] && r PASS "plugin data (1.2): a WooCommerce cart page is left out; Polylang's language taxonomy makes no category group (and a warning says languages share channels); an event's start and end show in its own time zone, with its venue (a private type imported because events link to it); its list answers at /events as in WordPress; a plain Redirection rule redirects with redirects off and a pattern rule is reported" "/old-sample → /sample-page" || r FAIL "plugin data" "$pl_fail $(echo "$pl_out" | grep -iE 'failed' | head -1)"
 setstrict "$strict0"
 
 # 18. A format 1.0 bundle imports as before ------------------------------------------------------

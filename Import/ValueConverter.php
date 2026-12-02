@@ -162,11 +162,19 @@ final class ValueConverter
 
     /**
      * A post meta value (the entry's meta_other: first stored row). {meta: key, utc: true} reads a
-     * "Y-m-d H:i:s" UTC time (The Events Calendar's _EventStartDateUTC) as one.
+     * "Y-m-d H:i:s" UTC time (The Events Calendar's _EventStartDateUTC) as one; {meta: key, ids: true}
+     * reads every row as an entry ID, for a relationship field.
      */
     public static function meta(array $source, array $entry): ?array
     {
-        $value = ((array) ($entry['meta_other'] ?? []))[(string) $source['meta']][0] ?? null;
+        $rows = (array) (((array) ($entry['meta_other'] ?? []))[(string) $source['meta']] ?? []);
+        if (! empty($source['ids'])) {
+            // Every stored row, as entry IDs (an event's organizers); 0 means none.
+            $ids = array_values(array_filter(array_map('intval', array_filter($rows, 'is_scalar')), fn ($id) => $id > 0));
+
+            return $ids ? ['type' => 'meta', 'value' => $ids] : null;
+        }
+        $value = $rows[0] ?? null;
         if (! is_scalar($value) || $value === '') {
             return null;
         }

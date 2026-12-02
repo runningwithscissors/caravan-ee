@@ -263,6 +263,7 @@ switch ($cmd) {
         foreach ($sc['post_types'] as $pt) {
             if ($pt['name'] === 'post') {
                 $sc['post_types'][] = ['name' => 'tribe_events', 'label' => 'Events', 'singular_label' => 'Event', 'hierarchical' => false, 'public' => true, 'has_archive' => true, 'rewrite_slug' => 'event', 'archive_link' => "$site/events/", 'taxonomies' => []] + $pt;
+                $sc['post_types'][] = ['name' => 'tribe_venue', 'label' => 'Venues', 'singular_label' => 'Venue', 'hierarchical' => false, 'public' => false, 'has_archive' => false, 'rewrite_slug' => 'venue', 'archive_link' => null, 'taxonomies' => []] + $pt;
             }
         }
         file_put_contents("$d/schema.json", json_encode($sc, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
@@ -271,15 +272,20 @@ switch ($cmd) {
         $html = '<p>EVENTBODY</p>';
         $event = ['id' => 9100, 'type' => 'tribe_events', 'slug' => 'ink-workshop', 'title' => 'Ink workshop', 'status' => 'publish', 'parent' => 0, 'permalink' => "$site/event/ink-workshop/", 'permalink_is_final' => true, 'old_slugs' => [], 'terms' => (object) [], 'fields' => (object) [], 'seo' => null, 'featured_media' => null, 'excerpt' => '', 'comment_status' => 'closed', 'password_protected' => false, 'template' => null, 'sticky' => false,
             'content' => ['raw' => $html, 'rendered' => $html, 'format' => 'classic', 'render_error' => null, 'blocks_used' => [], 'shortcodes_used' => [], 'embeds' => []],
-            'meta_other' => ['_EventStartDateUTC' => ['2027-03-06 00:00:00'], '_EventEndDateUTC' => ['2027-03-06 02:00:00'], '_EventTimezone' => ['America/Chicago'], '_EventCost' => ['15']]] + $post;
+            'meta_other' => ['_EventStartDateUTC' => ['2027-03-06 00:00:00'], '_EventEndDateUTC' => ['2027-03-06 02:00:00'], '_EventTimezone' => ['America/Chicago'], '_EventCost' => ['15'], '_EventVenueID' => ['9101']]] + $post;
         file_put_contents("$d/content/tribe_events.ndjson", $j($event));
+        $venue = ['id' => 9101, 'type' => 'tribe_venue', 'slug' => 'town-hall', 'title' => 'Town Hall', 'permalink' => "$site/venue/town-hall/",
+            'content' => ['raw' => '', 'rendered' => '', 'format' => 'classic', 'render_error' => null, 'blocks_used' => [], 'shortcodes_used' => [], 'embeds' => []],
+            'meta_other' => ['_VenueCity' => ['Sampletown']]] + $event;
+        file_put_contents("$d/content/tribe_venue.ndjson", $j($venue));
         file_put_contents("$d/redirects.ndjson",
             $j(['id' => 1, 'source' => 'redirection', 'url' => '/old-sample', 'match_type' => 'url', 'regex' => false, 'action_type' => 'url', 'code' => 301, 'target' => '/sample-page/', 'enabled' => true, 'group' => 'Redirections', 'title' => ''])
             . $j(['id' => 2, 'source' => 'redirection', 'url' => '/old-pattern/(.*)', 'match_type' => 'url', 'regex' => true, 'action_type' => 'url', 'code' => 301, 'target' => '/blog/$1', 'enabled' => true, 'group' => 'Redirections', 'title' => '']));
         $m['counts']['content']['tribe_events'] = 1;
+        $m['counts']['content']['tribe_venue'] = 1;
         $m['counts']['terms']++;
         $m['counts']['redirects'] = 2;
-        foreach (['schema.json', 'terms.ndjson', 'content/tribe_events.ndjson', 'redirects.ndjson'] as $f) {
+        foreach (['schema.json', 'terms.ndjson', 'content/tribe_events.ndjson', 'content/tribe_venue.ndjson', 'redirects.ndjson'] as $f) {
             $m['files'][$f] = 'sha256:' . hash_file('sha256', "$d/$f");
         }
         file_put_contents("$d/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));

@@ -128,7 +128,7 @@ final class Output
             $cli->write('Structure: ' . (! empty($st['enabled']) ? 'on' : 'off') . ' — pages: ' . implode(', ', (array) $st['page_channels'])
                 . '; main menu: ' . (! empty($st['main_menu']) ? $st['main_menu']['name'] . ' (' . $st['main_menu']['why'] . ')' : 'none')
                 . '; listings: ' . (((array) $st['listings']) ? implode(', ', array_map(fn ($t, $p) => "{$t} under page {$p}", array_keys((array) $st['listings']), (array) $st['listings'])) : 'none')
-                . '; template: ' . ((int) $st['template_id'] ?: 'none'));
+                . '; template: ' . ($st['template_id'] === 'starter' ? 'starter templates' : ((int) $st['template_id'] ?: 'none')));
         }
         if (isset($data['seo'])) {
             $cli->write('SEO:       ' . ($data['seo']['enabled'] ? 'on, ' . $data['seo']['mode'] . ' — ' : 'off — ') . $data['seo']['note']);

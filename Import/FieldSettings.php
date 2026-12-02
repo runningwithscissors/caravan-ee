@@ -81,7 +81,7 @@ final class FieldSettings
                 return [
                     'field_min_value' => isset($s['min']) && $s['min'] !== '' ? (string) $s['min'] : '',
                     'field_max_value' => isset($s['max']) && $s['max'] !== '' ? (string) $s['max'] : '',
-                    'field_step'      => isset($s['step']) && $s['step'] !== '' ? (string) $s['step'] : 'any',
+                    'field_step'      => isset($s['step']) && $s['step'] !== '' ? (string) $s['step'] : '',
                     'datalist_items'  => '',
                 ];
 
