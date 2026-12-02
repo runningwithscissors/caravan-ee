@@ -161,8 +161,8 @@ final class DryRun
 
     private function value(array $source, array $entry)
     {
-        if (isset($source['core'])) {
-            return null; // core values are plain WordPress properties: nothing to validate
+        if (isset($source['core']) || isset($source['meta'])) {
+            return null; // core values and post meta are plain WordPress values: nothing to validate
         }
         return isset($source['part']) ? null : self::walk((array) ($entry['fields'] ?? []), (array) $source['path']);
     }

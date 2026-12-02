@@ -116,9 +116,11 @@ final class FieldSettings
 
             case 'date':
                 // date_picker values have no time zone: keep the calendar date fixed.
+                // A time with a place of its own (an event's time zone) is fixed to that place too.
                 $withTime = ($spec['acf_type'] ?? '') === 'date_time_picker';
+                $fixed = ! $withTime || isset($spec['source']['timezone']);
 
-                return ['localization' => $withTime ? 'localized' : 'fixed', 'show_time' => $withTime];
+                return ['localization' => $fixed ? 'fixed' : 'localized', 'show_time' => $withTime];
 
             case 'file':
                 return [

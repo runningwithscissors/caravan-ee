@@ -15,6 +15,9 @@ final class Plan
 
     private array $data;
 
+    /** @var array<string, string>|null "post_type:id" → why, from skip_entries */
+    private ?array $skipped = null;
+
     public function __construct(array $data)
     {
         $this->data = $data;
@@ -114,6 +117,25 @@ final class Plan
         }
 
         return $status;
+    }
+
+    /** Whether the plan leaves this entry out (skip_entries: WooCommerce's shop pages). */
+    public function skips(array $entry): bool
+    {
+        if ($this->skipped === null) {
+            $this->skipped = [];
+            foreach ((array) ($this->data['skip_entries']['entries'] ?? []) as $s) {
+                $this->skipped[(string) ($s['post_type'] ?? '') . ':' . (int) ($s['id'] ?? 0)] = (string) ($s['why'] ?? 'skip_entries in the plan');
+            }
+        }
+
+        return isset($this->skipped[($entry['type'] ?? '') . ':' . (int) ($entry['id'] ?? 0)]);
+    }
+
+    /** Why the plan leaves this entry out. */
+    public function skipReason(array $entry): string
+    {
+        return $this->skips($entry) ? $this->skipped[($entry['type'] ?? '') . ':' . (int) $entry['id']] : '';
     }
 
     /** @return array[] field groups used by at least one imported channel */

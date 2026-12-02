@@ -338,8 +338,40 @@ final class StarterTemplates
     private function fields(string $type, bool $dated): string
     {
         $lines = [];
-        if ($dated) {
+        $meta = $this->metaFields($type);
+        $start = $meta['_EventStartDateUTC'] ?? null;
+        if ($start !== null) {
+            // An event: when it happens, not when it was published.
+            $end = $meta['_EventEndDateUTC'] ?? null;
+            $allDay = $meta['_EventAllDay'] ?? null;
+            $line = function (string $tz) use ($start, $end, $allDay): string {
+                $zone = $tz !== '' ? ' timezone="' . $tz . '"' : '';
+                $when = fn (string $f) => $allDay !== null
+                    ? '{if ' . $allDay . '}{' . $f . ' format="%F %j, %Y"' . $zone . '}{if:else}{' . $f . ' format="%F %j, %Y, %g:%i %a"' . $zone . '}{/if}'
+                    : '{' . $f . ' format="%F %j, %Y, %g:%i %a"' . $zone . '}';
+
+                return '<p class="meta">' . $when($start) . ($end !== null ? '{if ' . $end . '} – ' . $when($end) . '{/if}' : '') . '</p>';
+            };
+            // Each event in its own time zone, as WordPress shows it. EE templates show a date in the
+            // site's zone unless the tag names one, and a tag parameter cannot come from a field,
+            // so there is one branch per zone the events use.
+            $zones = isset($meta['_EventTimezone']) ? $this->metaValues($type, '_EventTimezone', 10) : [];
+            if ($zones) {
+                $branches = [];
+                foreach ($zones as $i => $tz) {
+                    $branches[] = ($i === 0 ? '{if ' : '{if:elseif ') . $meta['_EventTimezone'] . ' == "' . $tz . '"}' . $line($tz);
+                }
+                $lines[] = implode("\n", $branches) . "\n{if:else}" . $line('') . '{/if}';
+            } else {
+                $lines[] = $line('');
+            }
+        } elseif ($dated) {
             $lines[] = '<p class="meta">{entry_date format="%F %j, %Y"}</p>';
+        }
+        foreach (['_EventCost' => 'Cost', '_EventURL' => 'Website'] as $key => $label) {
+            if (isset($meta[$key])) {
+                $lines[] = '{if ' . $meta[$key] . '}<p>' . $label . ': ' . ($key === '_EventURL' ? '<a href="{' . $meta[$key] . '}">{' . $meta[$key] . '}</a>' : '{' . $meta[$key] . '}') . '</p>{/if}';
+            }
         }
         if ($f = $this->field($type, 'featured_media')) {
             $lines[] = '{' . $f . '}<p><img src="{url}" alt="{title}"></p>{/' . $f . '}';
@@ -349,6 +381,43 @@ final class StarterTemplates
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Distinct values of a post meta key across a type's entries (valid time zone names only), or
+     * [] when there are more than $max.
+     *
+     * @return string[]
+     */
+    private function metaValues(string $type, string $key, int $max): array
+    {
+        $out = [];
+        $cursor = $this->ctx->bundle->cursor('content/' . $type . '.ndjson');
+        while (($e = $cursor->next()) !== null) {
+            $v = ValueConverter::meta(['meta' => $key], $e)['value'] ?? null;
+            if (is_string($v) && in_array($v, \DateTimeZone::listIdentifiers(), true)) {
+                $out[$v] = true;
+            }
+        }
+        $cursor->close();
+        ksort($out);
+
+        return count($out) <= $max ? array_keys($out) : [];
+    }
+
+    /** @return array<string, string> post meta key → the EE field it went into (Planner::META_FIELDS) */
+    private function metaFields(string $type): array
+    {
+        $out = [];
+        foreach ((array) ($this->ctx->plan->channel($type)['field_groups'] ?? []) as $key) {
+            foreach ((array) ($this->ctx->plan->fieldGroup($key)['fields'] ?? []) as $spec) {
+                if (isset($spec['source']['meta']) && Plan::imports($spec) && empty($spec['hidden'])) {
+                    $out[(string) $spec['source']['meta']] = (string) $spec['name'];
+                }
+            }
+        }
+
+        return $out;
     }
 
     /** The EE field a channel's core WordPress value (content, excerpt, featured_media) went into. */

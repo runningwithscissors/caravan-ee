@@ -7,6 +7,7 @@
  *   php checks.php variants <bundle.zip> <dir>        tamper / v2 / v11 copies
  *   php checks.php clash <bundle.zip> <dir>           a copy whose WordPress names clash in EE
  *   php checks.php nonlatin <bundle.zip> <dir>         a copy with Japanese slugs and ?p= style links
+ *   php checks.php plugins <bundle.zip> <dir>          a format 1.2 copy with WooCommerce, Polylang, events, Redirection
  *   php checks.php status <url_title>
  *   php checks.php plan-names <plan.json>
  *   php checks.php builder-clean <in.html> [builder]   cleaned HTML on stdout
@@ -238,6 +239,49 @@ switch ($cmd) {
 
             return $r;
         });
+        file_put_contents("$d/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        break;
+
+    case 'plugins':
+        // Format 1.2 with plugin data: a WooCommerce cart page, Polylang's language taxonomy
+        // (labelled "Tags"), an event from The Events Calendar listed at /events/, and two
+        // Redirection rules (one plain, one a pattern).
+        $d = "$b/plugins";
+        @mkdir($d, 0777, true);
+        $z = new ZipArchive();
+        $z->open($a);
+        $z->extractTo($d);
+        $z->close();
+        $m = json_decode(file_get_contents("$d/manifest.json"), true);
+        $site = $m['site']['url'];
+        $j = fn ($r) => json_encode($r, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        $m['format_version'] = '1.2';
+        $m['site']['woocommerce_pages'] = ['shop' => 0, 'cart' => 735, 'checkout' => 0, 'myaccount' => 0];
+        $m['detected']['multilingual'] = 'polylang';
+        $sc = json_decode(file_get_contents("$d/schema.json"), true);
+        $sc['taxonomies'][] = ['name' => 'language', 'label' => 'Tags', 'hierarchical' => false, 'public' => false, 'rewrite_slug' => null, 'object_types' => ['post', 'page'], 'count' => 1];
+        foreach ($sc['post_types'] as $pt) {
+            if ($pt['name'] === 'post') {
+                $sc['post_types'][] = ['name' => 'tribe_events', 'label' => 'Events', 'singular_label' => 'Event', 'hierarchical' => false, 'public' => true, 'has_archive' => true, 'rewrite_slug' => 'event', 'archive_link' => "$site/events/", 'taxonomies' => []] + $pt;
+            }
+        }
+        file_put_contents("$d/schema.json", json_encode($sc, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        file_put_contents("$d/terms.ndjson", $j(['id' => 9001, 'taxonomy' => 'language', 'name' => 'English', 'slug' => 'en', 'description' => '', 'parent' => 0, 'count' => 1, 'link' => null, 'meta' => []]), FILE_APPEND);
+        $post = json_decode(strtok(file_get_contents("$d/content/post.ndjson"), "\n"), true);
+        $html = '<p>EVENTBODY</p>';
+        $event = ['id' => 9100, 'type' => 'tribe_events', 'slug' => 'ink-workshop', 'title' => 'Ink workshop', 'status' => 'publish', 'parent' => 0, 'permalink' => "$site/event/ink-workshop/", 'permalink_is_final' => true, 'old_slugs' => [], 'terms' => (object) [], 'fields' => (object) [], 'seo' => null, 'featured_media' => null, 'excerpt' => '', 'comment_status' => 'closed', 'password_protected' => false, 'template' => null, 'sticky' => false,
+            'content' => ['raw' => $html, 'rendered' => $html, 'format' => 'classic', 'render_error' => null, 'blocks_used' => [], 'shortcodes_used' => [], 'embeds' => []],
+            'meta_other' => ['_EventStartDateUTC' => ['2027-03-06 00:00:00'], '_EventEndDateUTC' => ['2027-03-06 02:00:00'], '_EventTimezone' => ['America/Chicago'], '_EventCost' => ['15']]] + $post;
+        file_put_contents("$d/content/tribe_events.ndjson", $j($event));
+        file_put_contents("$d/redirects.ndjson",
+            $j(['id' => 1, 'source' => 'redirection', 'url' => '/old-sample', 'match_type' => 'url', 'regex' => false, 'action_type' => 'url', 'code' => 301, 'target' => '/sample-page/', 'enabled' => true, 'group' => 'Redirections', 'title' => ''])
+            . $j(['id' => 2, 'source' => 'redirection', 'url' => '/old-pattern/(.*)', 'match_type' => 'url', 'regex' => true, 'action_type' => 'url', 'code' => 301, 'target' => '/blog/$1', 'enabled' => true, 'group' => 'Redirections', 'title' => '']));
+        $m['counts']['content']['tribe_events'] = 1;
+        $m['counts']['terms']++;
+        $m['counts']['redirects'] = 2;
+        foreach (['schema.json', 'terms.ndjson', 'content/tribe_events.ndjson', 'redirects.ndjson'] as $f) {
+            $m['files'][$f] = 'sha256:' . hash_file('sha256', "$d/$f");
+        }
         file_put_contents("$d/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         break;
 

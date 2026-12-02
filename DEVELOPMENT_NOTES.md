@@ -271,3 +271,26 @@ verification; results recorded under "Browser checks" below.
   before the first one's entries are moved (plan screen, `caravan:plan`, `caravan:import`).
 - Structure's delete leaves a gap in an empty tree's numbering; undo closes it.
 - Known: on a site with pretty permalinks `/?cat=5` is not redirected (WordPress does).
+
+## Third trial, plugins (2026-12-02)
+Ten plugins on a WordPress site; fixed with Caravan for WordPress 0.4.0 (bundle format 1.2):
+- Rank Math titles came out without `%sep% %sitename%`: its variables register on the front end's
+  `wp` action only. The exporter calls `rank_math()->variables->setup()`; resolved titles are
+  plain text now ("Harbour & Finch", not `&amp;`).
+- Beaver Builder renders only inside the main loop, so the export had its fallback text. The
+  exporter calls `FLBuilder::render_content_by_id()`, which writes no layout CSS/JS files.
+- Polylang's `language` and `post_translations` (WPML's too) make no category group
+  (`Planner::INTERNAL_TAXONOMIES`); a plan warning says languages share a channel.
+- WooCommerce's shop, cart, checkout and account pages are left out (`skip_entries`), found by
+  the manifest's `site.woocommerce_pages` or, in older bundles, by their blocks and shortcodes.
+- The Events Calendar: start, end, all-day, time zone and cost go into fields of their own
+  (`Planner::META_FIELDS`, source `{meta: key}`, usable by hand for any other meta key). EE
+  templates show dates in the site's zone and ignore a date's stored zone (`field_dt`), and a
+  date tag's `timezone=` cannot come from a field: the starter template has one branch per zone
+  the events use. The list answers at `/events` (schema `archive_link`), as WordPress's does.
+- Redirection's rules are exported (`redirects.ndjson`); plain ones import with their own status
+  even with `redirects.enabled` off (they were live on the old site), the rest are reported.
+- `Warnings::movedListings()` crashed on a freshly built plan (listings is an object there).
+- Not done: Pods field values, venues and organizers as channels of their own, translation links.
+- Two sites in one EE: the second site's pages use the Structure template the site already has
+  (`structure.template_id`), which reads the first site's fields.

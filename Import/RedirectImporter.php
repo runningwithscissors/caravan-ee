@@ -128,6 +128,53 @@ final class RedirectImporter
         $this->ctx->report->count('redirects', 'attachment pages redirected to their files');
     }
 
+    /** Redirect codes a plugin's redirect keeps; anything else (a 404 or 410 rule) is not a redirect. */
+    private const CODES = [301, 302, 303, 307, 308];
+
+    /**
+     * The redirects_plugin phase (bundle format 1.2): a redirect the WordPress site kept in a
+     * redirect plugin (Redirection). Only plain ones move: one address to another, always.
+     * Patterns (regular expressions) and conditional ones (by login, referrer, browser…) are
+     * reported, because EE cannot match them the same way.
+     */
+    public function plugin(array $r): void
+    {
+        $from = (string) ($r['url'] ?? '');
+        $why = match (true) {
+            empty($r['enabled']) => 'turned off in WordPress',
+            ! empty($r['regex']) => 'a pattern (regular expression)',
+            ($r['match_type'] ?? 'url') !== 'url' => 'conditional (' . ($r['match_type'] ?? '?') . ')',
+            ($r['action_type'] ?? 'url') !== 'url' || ! in_array((int) ($r['code'] ?? 0), self::CODES, true) => 'not a redirect (' . ($r['action_type'] ?? '?') . ' ' . ($r['code'] ?? '') . ')',
+            $from === '' || ! str_starts_with($from, '/') || (string) ($r['target'] ?? '') === '' => 'no source or target address',
+            default => null,
+        };
+        if ($why !== null) {
+            $this->ctx->report->count('redirects', 'from the redirect plugin: not imported');
+            $this->ctx->report->note('redirect plugin rules not imported', "{$from} ({$why})");
+
+            return;
+        }
+        $old = Redirects::normalize($from);
+        $target = (string) $r['target'];
+        // A target on the old site points where that page is now.
+        [$mapped] = (new LinkRewriter($this->ctx))->resolve($target);
+        if ($mapped !== null && ! str_starts_with($mapped, '{')) {
+            $target = $mapped;
+        } elseif (str_starts_with($target, '/')) {
+            $target = Redirects::normalize($target);
+        }
+        if (isset($this->livePaths()[$old])) {
+            $this->ctx->report->note('redirect conflicts', "{$old} is a live page's new URL; not redirected");
+
+            return;
+        }
+        if ($old === $target) {
+            return;
+        }
+        $this->store($old, $target, 0, (int) $r['code']);
+        $this->ctx->report->count('redirects', 'from the redirect plugin');
+    }
+
     /** @return string[] the permalink and its old-slug variants */
     public static function oldUrls(array $e): array
     {
@@ -142,7 +189,7 @@ final class RedirectImporter
         return array_values(array_unique($urls));
     }
 
-    private function store(string $old, string $new, int $entryId): void
+    private function store(string $old, string $new, int $entryId, ?int $status = null): void
     {
         $site = $this->ctx->siteId;
         $hash = Redirects::hash($site, $old);
@@ -156,7 +203,7 @@ final class RedirectImporter
 
             return;
         }
-        $status = (int) ($this->ctx->plan->get('redirects')['status'] ?? 301);
+        $status ??= (int) ($this->ctx->plan->get('redirects')['status'] ?? 301);
         if ($row) {
             if ($row['new_url'] !== $new || (int) $row['status'] !== $status) {
                 ee()->db->where('id', $row['id'])->update($table, ['new_url' => $new, 'status' => $status, 'entry_id' => $entryId]);

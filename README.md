@@ -30,6 +30,11 @@ switches serving off. Every import also writes `redirects.nginx.conf` and `redir
 and the Redirects screen downloads the site's full set, so they can move into the web server
 config and Caravan can be uninstalled.
 
+Redirects the WordPress site kept in the Redirection plugin (bundle 1.2) are imported too,
+`redirects.plugin.import` (on by default, whatever `redirects.enabled` says, because they were
+live on the old site): plain ones keep their own status code and point at the target's new
+address; patterns and conditional rules are listed in the report.
+
 ## SEO
 
 With MetaCraft installed, per-entry Yoast / Rank Math values go into MetaCraft through its own
@@ -74,6 +79,7 @@ entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 | Menus (bundle 1.1) | The main menu shapes the Structure tree; every other menu becomes an EE snippet `{caravan_menu_<name>}` with the new URLs (`menus.snippets`). Every menu is listed in the report, and `menus.json` (Report screen) has every item |
 | Templates (bundle 1.1) | Starter templates in a new template group (`templates`): see below |
 | Attachment pages (bundle 1.1) | Links to them point at the file; with redirects on, the old attachment URLs redirect to the files |
+| Plugin data (bundle 1.2) | WooCommerce's shop, cart, checkout and account pages are left out (`skip_entries`). Polylang/WPML language taxonomies make no category group. The Events Calendar's start, end, all-day, time zone and cost become fields, shown in the event's own time zone; its list answers at WordPress's `/events`. Any other post meta key can be imported by adding a field with `"source": {"meta": "key"}` |
 | Image alt text | The EE file's title, which is what EE outputs as alt text |
 | SEO without an SEO plugin value | `seo.fallbacks` (default: the sources present, e.g. `hostinger`): another plugin's per-entry title and description are used where the SEO plugin stored none for the entry. Never its robots/noindex settings |
 | Users | `match-or-assign` (default): match members by email, else assign to a fallback member. `match-or-create`: create members with an unusable random password and no email |

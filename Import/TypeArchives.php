@@ -36,14 +36,24 @@ final class TypeArchives
             }
             $slug = trim((string) ($pt['rewrite_slug'] ?? ''), '/') ?: $type;
             $old = is_string($pt['has_archive']) ? trim($pt['has_archive'], '/') : $slug;
+            $entryBase = $slug;
             if ($front !== '' && self::hasFront($bundle, $type, $front . '/' . $slug)) {
                 $old = $front . '/' . $old;
+                $entryBase = $front . '/' . $slug;
+            }
+            // Format 1.2: the address WordPress actually lists them at. A plugin can move it
+            // (The Events Calendar lists /event/… entries at /events/).
+            if (is_string($pt['archive_link'] ?? null) && ($path = self::sitePath($bundle, $pt['archive_link'])) !== null) {
+                $old = $path;
             }
             $old = strtolower($old);
+            $entryBase = strtolower($entryBase);
             if (! preg_match('#^[a-z0-9_-]+(/[a-z0-9_-]+)*$#', $old)) {
                 continue;
             }
-            $own = ! isset($prefixes[$type]);
+            // Its own list too when WordPress lists the entries away from their own prefix: the
+            // channel's list at /event stays, and /events keeps working without a redirect.
+            $own = ! isset($prefixes[$type]) || ($old !== $entryBase && $old !== $prefixes[$type]);
             if ($own) {
                 if (in_array($old, $taken, true)) {
                     continue; // another channel's list is there
@@ -76,6 +86,21 @@ final class TypeArchives
         }
 
         return $out;
+    }
+
+    /** A link on the WordPress site → its path without the site's own (subdirectory) path, or null. */
+    private static function sitePath(BundleReader $bundle, string $link): ?string
+    {
+        $home = trim((string) parse_url((string) ($bundle->manifest()['site']['home'] ?? ''), PHP_URL_PATH), '/');
+        $path = trim(rawurldecode((string) parse_url($link, PHP_URL_PATH)), '/');
+        if ($home !== '') {
+            if (! str_starts_with($path . '/', $home . '/')) {
+                return null;
+            }
+            $path = trim(substr($path, strlen($home)), '/');
+        }
+
+        return $path !== '' ? $path : null;
     }
 
     /** Whether the type's published entries are under $prefix. */

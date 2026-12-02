@@ -32,6 +32,7 @@ final class ImportJob
         'comments'         => 'comments.ndjson',
         'redirects_terms'  => 'terms.ndjson',
         'redirects_media'  => 'media.ndjson',
+        'redirects_plugin' => 'redirects.ndjson',
     ];
 
     /** Records written by this PHP process (dev crash hook). */
@@ -146,7 +147,13 @@ final class ImportJob
             'comments'   => ! empty($plan->get('comments')['import']) && CommentImporter::available() ? ['comments'] : [],
             'menus'      => MenuSnippets::enabled($plan) ? ['menu_snippets'] : [],
             'seo'        => $seo,
-            'redirects'  => array_merge($redirects, $redirectsOn && StarterTemplates::enabled($plan) ? ['redirects_terms'] : [], $redirectsOn && ! empty($plan->get('attachment_pages')) ? ['redirects_media'] : []),
+            'redirects'  => array_merge(
+                $redirects,
+                $redirectsOn && StarterTemplates::enabled($plan) ? ['redirects_terms'] : [],
+                $redirectsOn && ! empty($plan->get('attachment_pages')) ? ['redirects_media'] : [],
+                // The old site's own redirects: needed whatever the URL patterns, so not tied to redirects.enabled.
+                ! empty($plan->get('redirects')['plugin']['import']) && Redirects::available() ? ['redirects_plugin'] : []
+            ),
         ];
         if ($only !== null && $only !== '') {
             if (! isset($groups[$only])) {
@@ -162,7 +169,7 @@ final class ImportJob
     /** Rough cost of one record, per phase kind, relative to saving an entry (timed on 2,000 posts). */
     private const RECORD_COST = [
         'entries' => 1.0, 'media' => 1.0, 'members' => 0.3, 'comments' => 0.3, 'categories' => 0.2,
-        'category_parents' => 0.05, 'references' => 0.1, 'seo' => 0.06, 'redirects' => 0.05, 'redirects_terms' => 0.05, 'redirects_media' => 0.05,
+        'category_parents' => 0.05, 'references' => 0.1, 'seo' => 0.06, 'redirects' => 0.05, 'redirects_terms' => 0.05, 'redirects_media' => 0.05, 'redirects_plugin' => 0.05,
     ];
 
     /**
@@ -189,6 +196,7 @@ final class ImportJob
                 'members' => (int) ($counts['users'] ?? 0),
                 'categories', 'category_parents', 'redirects_terms' => (int) ($counts['terms'] ?? 0),
                 'media', 'redirects_media' => (int) ($counts['media'] ?? 0),
+                'redirects_plugin' => (int) ($counts['redirects'] ?? 0),
                 'comments' => (int) ($counts['comments'] ?? 0),
                 default => null,
             };
@@ -418,7 +426,7 @@ final class ImportJob
     private function fileFor(string $phase): array
     {
         if (isset(self::PHASE_FILES[$phase])) {
-            $what = ['members' => 'users', 'categories' => 'terms', 'category_parents' => 'terms', 'media' => 'media', 'comments' => 'comments', 'redirects_terms' => 'terms', 'redirects_media' => 'media'][$phase];
+            $what = ['members' => 'users', 'categories' => 'terms', 'category_parents' => 'terms', 'media' => 'media', 'comments' => 'comments', 'redirects_terms' => 'terms', 'redirects_media' => 'media', 'redirects_plugin' => 'redirects'][$phase];
 
             return [self::PHASE_FILES[$phase], $this->ctx->bundle->count($what)];
         }

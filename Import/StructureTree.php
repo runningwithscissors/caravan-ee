@@ -105,7 +105,7 @@ final class StructureTree
         if (! $types) {
             return [];
         }
-        $this->present = fn (array $e) => true;
+        $this->present = fn (array $e) => ! $this->ctx->plan->skips($e);
         $order = $this->order($types);
 
         $site = (int) $this->ctx->siteId;

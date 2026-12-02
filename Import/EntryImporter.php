@@ -41,6 +41,11 @@ final class EntryImporter
         if (! $this->channelPlan) {
             return;
         }
+        if ($this->ctx->plan->skips($e)) {
+            $this->ctx->report->note('entries left out (skip_entries in the plan)', "{$this->type}/{$e['slug']}: " . $this->ctx->plan->skipReason($e));
+
+            return;
+        }
         $channel = $this->channel();
         $id = (string) $e['id'];
         $entryId = $this->ctx->map->eeId('entry', $id);
@@ -203,8 +208,16 @@ final class EntryImporter
         if (! empty($e['content']['render_error'])) {
             $this->ctx->report->note('entries', 'WordPress could not render the content: raw content used');
         }
+        $mapped = [];
+        foreach ($this->specs as $spec) {
+            if (isset($spec['source']['meta'])) {
+                $mapped[$spec['source']['meta']] = true;
+            }
+        }
         foreach (array_keys((array) ($e['meta_other'] ?? [])) as $key) {
-            $this->ctx->report->note('unmapped meta keys', $key);
+            if (! isset($mapped[$key])) {
+                $this->ctx->report->note('unmapped meta keys', $key);
+            }
         }
     }
 }

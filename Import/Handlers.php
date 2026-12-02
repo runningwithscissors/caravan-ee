@@ -40,6 +40,9 @@ final class Handlers
             case 'redirects_terms':
                 $h = [new RedirectImporter($this->ctx, ''), 'term'];
                 break;
+            case 'redirects_plugin':
+                $h = [new RedirectImporter($this->ctx, ''), 'plugin'];
+                break;
             case 'redirects_media':
                 $h = [new RedirectImporter($this->ctx, ''), 'attachment'];
                 break;

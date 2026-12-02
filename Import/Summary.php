@@ -48,6 +48,9 @@ final class Summary
         'starter_templates' => 'Starter templates',
         'structure_tree'    => 'Structure page tree',
         'menu_snippets'     => 'Menu snippets',
+        'redirects_terms'   => 'Category archive redirects',
+        'redirects_media'   => 'Attachment page redirects',
+        'redirects_plugin'  => 'Redirects from the old site',
         'references'        => 'Links and relationships',
         'report'            => 'Report',
     ];

@@ -98,14 +98,20 @@ final class ValueConverter
         $out = ['field_id_' . $fieldId => $value];
         if ($spec['type'] === 'date' && ($spec['acf_type'] ?? '') !== 'date_time_picker' && ! empty($value)) {
             $out['field_dt_' . $fieldId] = $this->timezone;
+        } elseif ($spec['type'] === 'date' && ! empty($value) && isset($spec['source']['timezone'])) {
+            // A moment shown in its own place's time (an event at 6pm in Chicago shows 6pm everywhere).
+            $tz = (string) (self::meta(['meta' => $spec['source']['timezone']], $entry)['value'] ?? '');
+            if (in_array($tz, \DateTimeZone::listIdentifiers(), true)) {
+                $out['field_dt_' . $fieldId] = $tz;
+            }
         }
 
         return $out;
     }
 
     /**
-     * The bundle value a spec reads: core properties, or an ACF value object found by path
-     * (groups flatten into paths; link parts read one key of the link object).
+     * The bundle value a spec reads: core properties, a post meta value ({meta: key}), or an ACF
+     * value object found by path (groups flatten into paths; link parts read one key of the link object).
      *
      * @return mixed A value object ['type' => …, 'value' => …], a plain value, or null.
      */
@@ -147,7 +153,29 @@ final class ValueConverter
             return null;
         }
 
+        if (isset($source['meta'])) {
+            return self::meta($source, $context);
+        }
+
         return $this->fromFields($source, (array) ($context['fields'] ?? []));
+    }
+
+    /**
+     * A post meta value (the entry's meta_other: first stored row). {meta: key, utc: true} reads a
+     * "Y-m-d H:i:s" UTC time (The Events Calendar's _EventStartDateUTC) as one.
+     */
+    public static function meta(array $source, array $entry): ?array
+    {
+        $value = ((array) ($entry['meta_other'] ?? []))[(string) $source['meta']][0] ?? null;
+        if (! is_scalar($value) || $value === '') {
+            return null;
+        }
+        $value = (string) $value;
+        if (! empty($source['utc']) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value)) {
+            $value = str_replace(' ', 'T', $value) . 'Z';
+        }
+
+        return ['type' => 'meta', 'value' => $value];
     }
 
     /**

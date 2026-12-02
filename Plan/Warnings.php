@@ -29,7 +29,7 @@ final class Warnings
                 continue;
             }
             $page = (int) ee()->db->select('entry_id')->where('listing_cid', $id)->where('entry_id >', 0)->get('structure')->row('entry_id');
-            $target = (int) $map->eeId('entry', (string) $structure['listings'][$type]);
+            $target = (int) $map->eeId('entry', (string) (((array) ($structure['listings'] ?? []))[$type] ?? ''));
             if (! $page || $page === $target) {
                 continue;
             }
@@ -67,6 +67,14 @@ final class Warnings
             $out[] = sprintf(
                 '%s will keep WordPress addresses like /post-name, but this site has Strict URLs on, so EE will show "page not found" for them. Either list them under a page in Structure (Structure → List posts under this page), or turn Strict URLs off in Settings → Template Settings.',
                 implode(', ', $root)
+            );
+        }
+
+        $languages = (string) ($plan->get('source')['multilingual'] ?? '');
+        if ($languages !== '') {
+            $out[] = sprintf(
+                'The WordPress site is multilingual (%s). Each translation imports as an entry of its own, in the same channel as the original and with nothing linking the two, and its language is not recorded. Addresses with a language prefix (/fr/…) work only with redirects on, which send them to the entry\'s address here.',
+                $languages === 'wpml' ? 'WPML' : ucfirst($languages)
             );
         }
 

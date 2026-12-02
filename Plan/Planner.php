@@ -36,6 +36,30 @@ final class Planner
         'brizy_template',                           // Brizy
     ];
 
+    /**
+     * Multilingual plugins' bookkeeping (Polylang, WPML): which language an entry or term is in,
+     * and which entries translate each other. Not categories an editor uses, so no group.
+     */
+    public const INTERNAL_TAXONOMIES = ['language', 'term_language', 'post_translations', 'term_translations', 'translation_priority'];
+
+    /**
+     * Post meta with a known meaning, per post type, imported into fields of their own:
+     * [meta key, field name hint, label, EE type, extra source settings].
+     */
+    public const META_FIELDS = [
+        'tribe_events' => [ // The Events Calendar
+            ['_EventStartDateUTC', 'start', 'Start', 'date', ['utc' => true, 'timezone' => '_EventTimezone']],
+            ['_EventEndDateUTC', 'end', 'End', 'date', ['utc' => true, 'timezone' => '_EventTimezone']],
+            ['_EventAllDay', 'all_day', 'All day', 'toggle', []],
+            ['_EventTimezone', 'timezone', 'Time zone', 'text', []],
+            ['_EventCost', 'cost', 'Cost', 'text', []],
+            ['_EventURL', 'website', 'Event website', 'url', []],
+        ],
+    ];
+
+    /** WooCommerce pages that only work with its products and cart (manifest site.woocommerce_pages, format 1.2). */
+    private const WOOCOMMERCE_PAGES = ['shop' => 'shop', 'cart' => 'cart', 'checkout' => 'checkout', 'myaccount' => 'account'];
+
     private BundleReader $bundle;
     private string $existing;
     private int $siteId;
@@ -92,7 +116,7 @@ final class Planner
         $termCounts = $this->termCounts();
         foreach ((array) ($schema['taxonomies'] ?? []) as $tax) {
             $usedBy = array_values(array_intersect((array) $tax['object_types'], array_keys($types)));
-            if (! $usedBy) {
+            if (! $usedBy || in_array($tax['name'], self::INTERNAL_TAXONOMIES, true)) {
                 continue;
             }
             $reuse = null;
@@ -261,6 +285,27 @@ final class Planner
                 ];
                 $groupKeys[] = $coreKey;
             }
+            $metaFields = [];
+            foreach (self::META_FIELDS[$type] ?? [] as [$metaKey, $hint, $fieldLabel, $eeType, $extra]) {
+                if (isset($s['meta_other'][$metaKey])) {
+                    $spec = $this->coreSpec('meta:' . $type, $name . '_' . $hint, $fieldLabel, $eeType, ['meta' => $metaKey] + $extra);
+                    if ($eeType === 'date') {
+                        $spec['acf_type'] = 'date_time_picker'; // a moment, shown in each visitor's time zone
+                    }
+                    $metaFields[] = $spec;
+                }
+            }
+            if ($metaFields) {
+                $fieldGroups[] = [
+                    'key'        => 'meta:' . $type,
+                    'origin'     => 'meta',
+                    'title'      => $label . ' details',
+                    'short_name' => $this->groupShortName($name . '_details'),
+                    'active'     => true,
+                    'fields'     => $metaFields,
+                ];
+                $groupKeys[] = 'meta:' . $type;
+            }
             foreach ($acfGroupsByType[$type] as $key => $why) {
                 $groupKeys[] = $key;
             }
@@ -311,7 +356,7 @@ final class Planner
                 'seo'                => $s['seo'],
                 'builder_content'    => $s['builder'],
                 'render_errors'      => $s['render_errors'],
-                'meta_other'         => $s['meta_other'],
+                'meta_other'         => array_diff_key($s['meta_other'], array_flip(array_column(self::META_FIELDS[$type] ?? [], 0))),
             ];
         }
 
@@ -348,6 +393,7 @@ final class Planner
                 'generated_at'   => (string) ($manifest['generated_at'] ?? ''),
                 'timezone'       => (string) ($manifest['site']['timezone'] ?? '+00:00'),
                 'no_pii'         => ! empty($manifest['options']['no_pii']),
+                'multilingual'   => is_string($manifest['detected']['multilingual'] ?? null) ? $manifest['detected']['multilingual'] : null,
             ],
             'options' => [
                 'existing' => $this->existing,
@@ -373,7 +419,7 @@ final class Planner
                 'enabled' => false,
                 'status'  => 301,
                 'note'    => 'Off by default. Patterns mirror the WordPress URLs, so a site built to match them needs no redirects; turn this on after setting the EE URL patterns.',
-            ],
+            ] + $this->pluginRedirects(),
             'content'                 => [
                 'builder_html'    => 'clean',
                 'links'           => 'rewrite',
@@ -383,6 +429,10 @@ final class Planner
                 'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove".',
             ],
         ] + $this->commentsPlan() + $this->structurePlan($types, $channels) + $this->templatesPlan($channels) + $this->attachmentPages() + [
+            'skip_entries'            => [
+                'entries' => $this->skippedEntries($stats),
+                'note'    => 'Entries left out of the import: WooCommerce\'s shop, cart, checkout and account pages only work with its products, which Caravan does not import. Remove one to import it anyway.',
+            ],
             'password_protected'      => [
                 'status' => 'closed',
                 'note'   => 'Entries password-protected in WordPress. EE has no per-entry password: "closed" keeps them off the site, "open" publishes them. Private and draft entries keep their own status.',
@@ -428,8 +478,9 @@ final class Planner
             $s = [
                 'statuses' => [], 'body' => 0, 'excerpt' => 0, 'featured' => 0, 'parent' => 0,
                 'sticky' => 0, 'comments_open' => 0, 'template' => 0, 'password' => 0, 'seo' => 0,
-                'builder' => 0, 'render_errors' => 0, 'meta_other' => [], 'field_names' => [], 'seo_fallback' => [], 'forms' => 0,
+                'builder' => 0, 'render_errors' => 0, 'meta_other' => [], 'field_names' => [], 'seo_fallback' => [], 'forms' => 0, 'shop' => [],
             ];
+            $shopPages = array_flip(array_filter(array_map('intval', (array) ($this->bundle->manifest()['site']['woocommerce_pages'] ?? []))));
             $cursor = $this->bundle->cursor("content/{$type}.ndjson");
             while (($e = $cursor->next()) !== null) {
                 $s['statuses'][$e['status']] = ($s['statuses'][$e['status']] ?? 0) + 1;
@@ -451,6 +502,9 @@ final class Planner
                 }
                 $s['builder'] += str_starts_with((string) ($e['content']['format'] ?? ''), 'builder:') ? 1 : 0;
                 $s['render_errors'] += ! empty($e['content']['render_error']) ? 1 : 0;
+                if (($shop = self::shopPage($e, $shopPages)) !== null) {
+                    $s['shop'][] = ['id' => (int) $e['id'], 'post_type' => $type, 'title' => (string) ($e['title'] ?? ''), 'why' => "WooCommerce {$shop} page"];
+                }
                 foreach (array_keys((array) ($e['meta_other'] ?? [])) as $key) {
                     $s['meta_other'][$key] = ($s['meta_other'][$key] ?? 0) + 1;
                 }
@@ -463,6 +517,55 @@ final class Planner
             ksort($s['statuses']);
             ksort($s['meta_other']);
             $out[$type] = $s;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Which WooCommerce page an entry is, or null: by the manifest's page IDs (format 1.2), else
+     * by the block or shortcode that makes it one (older bundles; the shop page has neither).
+     *
+     * @param array<int, string> $shopPages entry ID → role (flipped manifest site.woocommerce_pages)
+     */
+    private static function shopPage(array $e, array $shopPages): ?string
+    {
+        if (isset($shopPages[(int) $e['id']])) {
+            return self::WOOCOMMERCE_PAGES[$shopPages[(int) $e['id']]] ?? (string) $shopPages[(int) $e['id']];
+        }
+        $blocks = (array) ($e['content']['blocks_used'] ?? []);
+        $codes = (array) ($e['content']['shortcodes_used'] ?? []);
+        foreach (['cart' => 'cart', 'checkout' => 'checkout', 'my_account' => 'account'] as $k => $role) {
+            if (in_array('woocommerce/' . str_replace('_', '-', $k), $blocks, true) || in_array('woocommerce_' . $k, $codes, true)) {
+                return $role;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The WordPress site's own redirects (bundle format 1.2: redirects.ndjson, from Redirection).
+     * On by default and apart from redirects.enabled: they were live on the old site whatever
+     * the URL patterns are here.
+     */
+    private function pluginRedirects(): array
+    {
+        $n = $this->bundle->hasFile('redirects.ndjson') ? $this->bundle->count('redirects') : 0;
+
+        return $n ? ['plugin' => [
+            'import' => true,
+            'count'  => $n,
+            'note'   => 'Redirects kept by a WordPress redirect plugin (Redirection). Plain ones are imported, each with its own status code, even with redirects.enabled off; patterns and conditional ones are listed in the report.',
+        ]] : [];
+    }
+
+    /** @return array[] the plan's skip_entries.entries */
+    private function skippedEntries(array $stats): array
+    {
+        $out = [];
+        foreach ($stats as $st) {
+            array_push($out, ...$st['shop']);
         }
 
         return $out;
@@ -826,7 +929,7 @@ final class Planner
     private function keyed(array $spec, string $groupKey): array
     {
         $src = $spec['source'];
-        $spec = ['key' => $groupKey . '/' . (isset($src['core']) ? $src['core'] : implode('.', $src['path']) . (isset($src['part']) ? '#' . $src['part'] : ''))] + $spec;
+        $spec = ['key' => $groupKey . '/' . (isset($src['core']) ? $src['core'] : (isset($src['meta']) ? 'meta.' . $src['meta'] : implode('.', $src['path']) . (isset($src['part']) ? '#' . $src['part'] : '')))] + $spec;
         foreach ($spec['layouts'] ?? [] as $i => $layout) {
             foreach ($layout['fields'] as $j => $field) {
                 $spec['layouts'][$i]['fields'][$j] = $this->keyed($field, $spec['key'] . '/' . $layout['name']);
