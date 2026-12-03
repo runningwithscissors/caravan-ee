@@ -119,6 +119,12 @@ is WordPress's own path, so archives need no redirects (see **Non-Latin addresse
 A site with plain permalinks (`/?cat=5`) gets its archives at the taxonomy's own base (`/category/…`), and with
 redirects on the old addresses lead there.
 
+Under the body, `page`, `entry`, `index` and `{prefix}_entry` list the entry's field-group
+fields (ACF, Pods, Meta Box, WooCommerce…) by their labels: choices by their labels, dates in the
+WordPress site's time zone (as WordPress shows them), images as images, other files and URLs as
+links (a link field with its title), Grids as tables, relationships as links to the related
+entries. Empty fields, toggles that are off, values kept as JSON and Fluid fields are left out.
+
 When the import brings in comments, `page`, `entry`, `index` and `{prefix}_entry` list each
 entry's approved comments under it, oldest first (EE comments are flat). There is no comment form:
 whether the new site takes comments is up to you.

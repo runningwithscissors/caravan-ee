@@ -25,6 +25,13 @@
   main img { max-width: 100%; height: auto; }
   .meta { color: var(--muted); font-size: 14px; margin: -14px 0 24px; }
   .crumbs { font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+  dl.fields { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 8px 20px; margin: 32px 0 0; padding-top: 20px; border-top: 1px solid var(--line); }
+  dl.fields dt { font-weight: 600; }
+  dl.fields dd { margin: 0; min-width: 0; overflow-x: auto; }
+  dl.fields dd img { max-height: 180px; width: auto; margin: 0 8px 8px 0; vertical-align: top; }
+  dl.fields table { border-collapse: collapse; font-size: 15px; }
+  dl.fields th, dl.fields td { text-align: left; vertical-align: top; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--line); }
+  dl.fields td img { max-height: 60px; }
   .listing article { padding: 18px 0; border-bottom: 1px solid var(--line); }
   .listing h2 { font-size: 22px; margin: 0 0 6px; }
   footer.site { border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; padding: 24px 0 40px; }

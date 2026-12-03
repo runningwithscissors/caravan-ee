@@ -390,6 +390,15 @@ lp=$(curl -sk -w 'HTTP:%{http_code}' "$U/$list/P20"); lmiss=$(curl -sk -o /dev/n
 [[ "$lp" == *'<div class="listing">'*"HTTP:200" && "$lmiss" == 404 ]] || fails="$fails /$list/P20:${lp##*HTTP:} /$list/no-such-entry:$lmiss"
 snip=$(q "SELECT snippet_name FROM exp_snippets WHERE snippet_name LIKE 'caravan_menu_%' ORDER BY snippet_name" | tr '\n' ' ')
 footer=$(curl -sk "$U$first" | tr -d '\n' | grep -o '<footer class="site">.*</footer>' | grep -c '<nav> *<ul> *<li><a ')
+# Field groups on the entry page: the Web Design service's ACF fields, each in its own form.
+wd=$(x php $CK route-urls service services | tr ' ' '\n' | grep '/web-design$' | head -1)
+wdp=$(curl -sk "$U$wd" | tr -d '\n')
+wdmain=$(echo "$wdp" | sed 's/<style.*<\/style>//')
+wdok=0
+[[ "$wdp" == *'<dl class="fields">'* && "$wdp" == *'<dd>Web Design for growing teams</dd>'* && "$wdp" == *'<dd>March 1, 2025</dd>'* \
+  && "$wdp" == *'<td>Kickoff workshop</td><td>Yes</td>'* && "$wdp" == *'">Get a quote</a>'* && "$wdp" == *'<dt>Featured</dt><dd>Yes</dd>'* \
+  && $(echo "$wdmain" | grep -o '<dt>Gallery</dt><dd>.*</dd>' | grep -o '<img ' | wc -l) -ge 1 && "$wdmain" != *'{exp:'* && $(echo "$wdmain" | grep -cE '\{[a-z_]+(:[a-z_]+)*\}') == 0 ]] && wdok=1
+[[ "$wdok" == 1 ]] && r PASS "entry pages list the entry's field-group fields: text, a date in WordPress's own zone, a repeater as a table, a link with its title, a toggle, gallery images; no unparsed tags" "$wd" || r FAIL "field-group fields on the entry page" "$wd: $(echo "$wdp" | grep -o '<dl class="fields">.*</dl>' | cut -c1-600)"
 [[ "$out" == *"Import finished"* && "$out" == *"Entries: "* && "$out" != *'{"'* && $n -gt 40 && -z "$fails" && -n "$snip" && "$footer" == 1 && "$shown" == "$open_comments" ]] && r PASS "into a site with no templates: every Structure page, every post (listed under Blog) and every service (template route, Strict URLs on) returns 200 with the main menu and its approved comments; the footer menu snippet is on the page; the CLI summary is sentences" "$n URLs fetched; comments shown $shown of $open_comments approved; snippets: $snip" || r FAIL "starter templates render" "n=$n fails=[$(echo $fails | cut -c1-300)] snippets=[$snip] footer=$footer comments=$shown/$open_comments $(echo "$out" | grep -iE 'failed|error' | head -2)"
 
 # Category and tag archives at their WordPress URLs (nested three deep in the fixture); links to

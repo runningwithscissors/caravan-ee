@@ -409,10 +409,7 @@ final class StarterTemplates
             $label = htmlspecialchars((string) $spec['label'], ENT_QUOTES, 'UTF-8');
             switch ($spec['type']) {
                 case 'relationship':
-                    $target = $this->ctx->plan->channel((string) (($spec['settings']['post_types'] ?? [])[0] ?? ''));
-                    $prefix = preg_match('#^/([a-z0-9][a-z0-9_-]*)/\{url_title\}$#i', (string) ($target['url_pattern'] ?? ''), $m) ? strtolower($m[1]) : null;
-                    $name = $prefix !== null ? '<a href="{path=\'' . $prefix . '/{' . $f . ':url_title}\'}">{' . $f . ':title}</a>' : '{' . $f . ':title}';
-                    $lines[] = '{' . $f . '}<p>' . $label . ': ' . $name . '</p>{/' . $f . '}';
+                    $lines[] = '{' . $f . '}<p>' . $label . ': ' . $this->related($spec) . '</p>{/' . $f . '}';
                     break;
                 case 'url':
                     $lines[] = '{if ' . $f . '}<p>' . $label . ': <a href="{' . $f . '}">{' . $f . '}</a></p>{/if}';
@@ -429,8 +426,179 @@ final class StarterTemplates
         if ($f = $this->field($type, 'content')) {
             $lines[] = '{' . $f . '}';
         }
+        if (($list = $this->groupFields($type)) !== '') {
+            $lines[] = $list;
+        }
 
         return implode("\n", $lines);
+    }
+
+    /** A related entry's title, linked when its channel has a starter page at /{prefix}/{url_title}. */
+    private function related(array $spec): string
+    {
+        $f = (string) $spec['name'];
+        $target = $this->ctx->plan->channel((string) (($spec['settings']['post_types'] ?? [])[0] ?? ''));
+        $prefix = preg_match('#^/([a-z0-9][a-z0-9_-]*)/\{url_title\}$#i', (string) ($target['url_pattern'] ?? ''), $m) ? strtolower($m[1]) : null;
+
+        return $prefix !== null ? '<a href="{path=\'' . $prefix . '/{' . $f . ':url_title}\'}">{' . $f . ':title}</a>' : '{' . $f . ':title}';
+    }
+
+    /**
+     * The entry's field-group fields (ACF, Pods, Meta Box, WooCommerce…) as a definition list, each
+     * shown as its EE type reads best: choices by their labels, dates formatted, images as images,
+     * other files and URLs as links, Grids as tables, relationships as links to the entries.
+     * Empty fields and toggles that are off show nothing. Left out: hidden fields, values kept as
+     * JSON (no EE equivalent), Fluid fields (a layout per row is the developer's call).
+     */
+    private function groupFields(string $type): string
+    {
+        $out = [];
+        foreach ((array) ($this->ctx->plan->channel($type)['field_groups'] ?? []) as $key) {
+            $specs = (array) ($this->ctx->plan->fieldGroup($key)['fields'] ?? []);
+            foreach ($specs as $spec) {
+                if (! isset($spec['source']['path']) || ! Plan::imports($spec) || ! empty($spec['hidden']) || ! empty($spec['settings']['json'])) {
+                    continue;
+                }
+                $part = $spec['source']['part'] ?? null;
+                if ($part === 'title' || $part === 'target') {
+                    continue; // shown with the link's URL
+                }
+                $f = (string) $spec['name'];
+                $label = self::label($spec);
+                $item = fn (string $value) => '<dt>' . $label . '</dt><dd>' . $value . '</dd>';
+                switch ($spec['type']) {
+                    case 'grid':
+                        $out[] = $this->gridTable($spec);
+                        break;
+                    case 'file_grid':
+                        $image = '<img src="{' . $f . ':file}" alt="">'; // ACF galleries (lists of other files are Grids)
+                        $out[] = '{' . $f . '}{if ' . $f . ':count == 1}<dt>' . $label . '</dt><dd>{/if}' . $image . '{if ' . $f . ':count == ' . $f . ':total_rows}</dd>{/if}{/' . $f . '}';
+                        break;
+                    case 'relationship':
+                        $out[] = '{' . $f . '}{if ' . $f . ':count == 1}<dt>' . $label . '</dt><dd>{/if}' . $this->related($spec)
+                            . '{if ' . $f . ':count != ' . $f . ':total_results}, {/if}{if ' . $f . ':count == ' . $f . ':total_results}</dd>{/if}{/' . $f . '}';
+                        break;
+                    case 'member':
+                        $out[] = '{' . $f . '}{if ' . $f . ':count == 1}<dt>' . $label . '</dt><dd>{/if}{' . $f . ':screen_name}'
+                            . '{if ' . $f . ':count != ' . $f . ':total_results}, {/if}{if ' . $f . ':count == ' . $f . ':total_results}</dd>{/if}{/' . $f . '}';
+                        break;
+                    case 'file':
+                        $out[] = '{if ' . $f . '}' . $item(self::file($spec, '{' . $f . '}', $f)) . '{/if}';
+                        break;
+                    case 'toggle':
+                        $out[] = '{if ' . $f . '}' . $item('Yes') . '{/if}';
+                        break;
+                    case 'url':
+                        $title = $part === 'url' ? self::sibling($specs, $spec, 'title') : null;
+                        $text = $title !== null ? '{if ' . $title . '}{' . $title . '}{if:else}{' . $f . '}{/if}' : '{' . $f . '}';
+                        $out[] = '{if ' . $f . '}' . $item('<a href="{' . $f . '}">' . $text . '</a>') . '{/if}';
+                        break;
+                    case 'fluid_field':
+                        break;
+                    default:
+                        $out[] = '{if ' . $f . '}' . $item(self::plain($spec, $f, $this->sourceZone())) . '{/if}';
+                }
+            }
+        }
+
+        return $out ? "<dl class=\"fields\">\n" . implode("\n", $out) . "\n</dl>" : '';
+    }
+
+    /** A Grid as a table: one row per Grid row, a header from the column labels. */
+    private function gridTable(array $spec): string
+    {
+        $f = (string) $spec['name'];
+        $head = [];
+        $cells = [];
+        foreach ((array) ($spec['columns'] ?? []) as $col) {
+            if (! empty($col['settings']['json'])) {
+                continue;
+            }
+            $v = $f . ':' . $col['name'];
+            $head[] = '<th>' . self::label($col) . '</th>';
+            switch ($col['type']) {
+                case 'toggle':
+                    $cell = '{if ' . $v . '}Yes{if:else}No{/if}';
+                    break;
+                case 'file':
+                    $cell = '{if ' . $v . '}' . self::file($col, '{' . $v . '}', $v) . '{/if}';
+                    break;
+                case 'url':
+                    $cell = '{if ' . $v . '}<a href="{' . $v . '}">{' . $v . '}</a>{/if}';
+                    break;
+                case 'date':
+                    $cell = '{if ' . $v . '}' . self::plain($col, $v, $this->sourceZone()) . '{/if}';
+                    break;
+                default:
+                    $cell = self::plain($col, $v, $this->sourceZone());
+            }
+            $cells[] = '<td>' . $cell . '</td>';
+        }
+        if (! $head) {
+            return '';
+        }
+
+        return '{' . $f . '}{if ' . $f . ':count == 1}<dt>' . self::label($spec) . '</dt><dd><table><thead><tr>' . implode('', $head) . '</tr></thead><tbody>{/if}'
+            . "\n<tr>" . implode('', $cells) . '</tr>'
+            . "\n{if " . $f . ':count == ' . $f . ':total_rows}</tbody></table></dd>{/if}{/' . $f . '}';
+    }
+
+    /**
+     * The WordPress site's time zone, for field dates: WordPress shows a date or date and time field
+     * as the calendar date and clock time stored, so the template formats it in that zone, not
+     * in this site's (a date stored as midnight in London would otherwise show the day before
+     * in Chicago).
+     */
+    private function sourceZone(): string
+    {
+        return ValueConverter::timezoneName((string) ($this->ctx->plan->get('source')['timezone'] ?? 'UTC'));
+    }
+
+    /** A value as text: a choice by its label, a date formatted (with the time when it has one). */
+    private static function plain(array $spec, string $var, string $zone): string
+    {
+        $choices = (array) ($spec['settings']['choices'] ?? []);
+        if (in_array($spec['type'], ['select', 'radio', 'selectable_buttons'], true) && $choices && count($choices) <= 30) {
+            $branches = [];
+            foreach ($choices as $value => $text) {
+                $branches[] = (empty($branches) ? '{if ' : '{if:elseif ') . $var . ' == "' . str_replace(['"', '{', '}'], '', (string) $value) . '"}'
+                    . htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
+            }
+
+            return implode('', $branches) . '{if:else}{' . $var . '}{/if}';
+        }
+        if ($spec['type'] === 'date') {
+            $format = ($spec['acf_type'] ?? '') === 'date_time_picker' ? '%F %j, %Y, %g:%i %a' : '%F %j, %Y';
+
+            return '{' . $var . ' format="' . $format . '" timezone="' . $zone . '"}';
+        }
+
+        return '{' . $var . '}';
+    }
+
+    /** A file: an image field as an image, any other file as a link. */
+    private static function file(array $spec, string $url, string $var): string
+    {
+        return ($spec['settings']['content_type'] ?? '') === 'image'
+            ? '<img src="' . $url . '" alt="">'
+            : '<a href="' . $url . '">{' . $var . ':title}</a>';
+    }
+
+    /** The EE field holding another part of the same link (its title), if imported. */
+    private static function sibling(array $specs, array $spec, string $part): ?string
+    {
+        foreach ($specs as $other) {
+            if (($other['source']['path'] ?? null) === $spec['source']['path'] && ($other['source']['part'] ?? null) === $part && Plan::imports($other)) {
+                return (string) $other['name'];
+            }
+        }
+
+        return null;
+    }
+
+    private static function label(array $spec): string
+    {
+        return htmlspecialchars((string) ($spec['label'] ?? $spec['name']), ENT_QUOTES, 'UTF-8');
     }
 
     /**

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Starter entry and page templates list each entry's field-group fields (ACF, Pods, Meta Box,
+  WooCommerce): a product page shows its price, stock and variations. Dates show in the WordPress
+  site's time zone, Grids as tables, galleries as images, relationships as links.
+- The plan note and report no longer say WooCommerce products are not imported.
+
 ## 0.6.0 (2026-12-02)
 
 Reads bundles from Caravan for WordPress 0.5.0 (format 1.2) and earlier.

@@ -337,6 +337,7 @@ caravan-ee-backups/before-trial-5-files.tgz). 3,180 entries in about 5 minutes, 
   product that really costs 0 is indistinguishable.
 - Fixed: the plan note and report said WooCommerce's pages were left out because products are not
   imported; they are now (format 1.2 from WordPress 0.5.0).
-- Open (not built): starter templates show title, body, featured image and the post meta fields
-  of Planner::META_FIELDS, never field groups (ACF, Pods, Meta Box, WooCommerce), so a product
-  page shows no price. Product category thumbnails are term meta, not imported.
+- Then built: starter templates list field-group fields under the body
+  (StarterTemplates::groupFields). Field dates use `timezone=` with the WordPress site's zone: a
+  date-only value stored as midnight UTC showed the day before on a Chicago site. Still open:
+  product category thumbnails are term meta, not imported.
