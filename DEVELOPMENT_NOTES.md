@@ -339,5 +339,8 @@ caravan-ee-backups/before-trial-5-files.tgz). 3,180 entries in about 5 minutes, 
   imported; they are now (format 1.2 from WordPress 0.5.0).
 - Then built: starter templates list field-group fields under the body
   (StarterTemplates::groupFields). Field dates use `timezone=` with the WordPress site's zone: a
-  date-only value stored as midnight UTC showed the day before on a Chicago site. Still open:
-  product category thumbnails are term meta, not imported.
+  date-only value stored as midnight UTC showed the day before on a Chicago site.
+- Then built: product category thumbnails. The WordPress side exports a term's `image` through
+  the WooCommerce extension (TermImages); the importer sets `cat_image` to `{file:ID:url}` in a
+  category_images phase after media, through the Category model so exp_file_usage gets its row
+  (undo removes both). EE's `{category_image}` in category_heading prints the URL.

@@ -45,6 +45,7 @@ final class Summary
     private const PHASES = [
         'structure'         => 'Set-up: channels, fields and statuses',
         'category_parents'  => 'Category parents',
+        'category_images'   => 'Category images',
         'starter_templates' => 'Starter templates',
         'structure_tree'    => 'Structure page tree',
         'menu_snippets'     => 'Menu snippets',

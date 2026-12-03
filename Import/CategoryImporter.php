@@ -5,7 +5,8 @@ namespace BisonDigital\Caravan\Import;
 /**
  * terms.ndjson → EE categories, in the category group mapped to each term's taxonomy.
  * Parents are set in a second pass (category_parents), because a parent can appear after
- * its child in the file.
+ * its child in the file. Images (a term's `image`, e.g. WooCommerce product category
+ * thumbnails) are set in a third pass (category_images), after the media phase.
  */
 final class CategoryImporter
 {
@@ -83,6 +84,39 @@ final class CategoryImporter
         }
         ee()->db->where('cat_id', $catId)->update('categories', ['parent_id' => $parentId]);
         $this->ctx->report->count('categories', 'parents set');
+    }
+
+    /**
+     * The term's image becomes the category's own image (EE's {category_image}). A term
+     * without one leaves the category's image as it is, so an image added in EE survives a
+     * re-import.
+     */
+    public function image(array $term): void
+    {
+        if (empty($term['image'])) {
+            return;
+        }
+        $catId = $this->ctx->map->eeId('term', self::key((string) $term['taxonomy'], (int) $term['id']));
+        if (! $catId) {
+            return;
+        }
+        $fileId = $this->ctx->map->eeId('media', (string) (int) $term['image']);
+        if (! $fileId) {
+            $this->ctx->report->note('unresolved references', 'category image', 1);
+
+            return;
+        }
+        $value = '{file:' . $fileId . ':url}';
+        $category = ee('Model')->get('Category', $catId)->first();
+        if (! $category || $category->cat_image === $value) {
+            $this->ctx->report->count('categories', 'images unchanged');
+
+            return;
+        }
+        // Through the model, so EE records the file as used by this category.
+        $category->cat_image = $value;
+        $category->save();
+        $this->ctx->report->count('categories', 'images set');
     }
 
     /** Category URL titles are unique within a group; WordPress slugs are unique within a taxonomy. */

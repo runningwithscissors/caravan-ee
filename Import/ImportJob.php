@@ -8,7 +8,7 @@ use BisonDigital\Caravan\Plan\Plan;
 /**
  * One import run, driven batch by batch, resumable.
  *
- * Phases: structure → members → categories → category_parents → media →
+ * Phases: structure → members → categories → category_parents → media → category_images →
  * entries:{type}… → starter_templates → structure_tree → references:{type}… → comments →
  * menu_snippets → seo:{type}… → redirects… → report.
  *
@@ -28,6 +28,7 @@ final class ImportJob
         'members'          => 'users.ndjson',
         'categories'       => 'terms.ndjson',
         'category_parents' => 'terms.ndjson',
+        'category_images'  => 'terms.ndjson',
         'media'            => 'media.ndjson',
         'comments'         => 'comments.ndjson',
         'redirects_terms'  => 'terms.ndjson',
@@ -142,7 +143,8 @@ final class ImportJob
             'structure'  => ['structure'],
             'members'    => ['members'],
             'categories' => ['categories', 'category_parents'],
-            'media'      => $withMedia ? ['media'] : [],
+            // Category images resolve through the identity map, so they also find media imported by an earlier run.
+            'media'      => array_merge($withMedia ? ['media'] : [], ['category_images']),
             'entries'    => array_merge($entries, StarterTemplates::enabled($plan) ? ['starter_templates'] : [], ! empty($plan->get('structure')['enabled']) && StructureTree::available() ? ['structure_tree'] : [], $refs),
             'comments'   => ! empty($plan->get('comments')['import']) && CommentImporter::available() ? ['comments'] : [],
             'menus'      => MenuSnippets::enabled($plan) ? ['menu_snippets'] : [],
@@ -169,7 +171,7 @@ final class ImportJob
     /** Rough cost of one record, per phase kind, relative to saving an entry (timed on 2,000 posts). */
     private const RECORD_COST = [
         'entries' => 1.0, 'media' => 1.0, 'members' => 0.3, 'comments' => 0.3, 'categories' => 0.2,
-        'category_parents' => 0.05, 'references' => 0.1, 'seo' => 0.06, 'redirects' => 0.05, 'redirects_terms' => 0.05, 'redirects_media' => 0.05, 'redirects_plugin' => 0.05,
+        'category_parents' => 0.05, 'category_images' => 0.05, 'references' => 0.1, 'seo' => 0.06, 'redirects' => 0.05, 'redirects_terms' => 0.05, 'redirects_media' => 0.05, 'redirects_plugin' => 0.05,
     ];
 
     /**
@@ -194,7 +196,7 @@ final class ImportJob
             $n = match ($kind) {
                 'entries', 'references', 'seo', 'redirects' => (int) ($counts['content'][$type] ?? 0),
                 'members' => (int) ($counts['users'] ?? 0),
-                'categories', 'category_parents', 'redirects_terms' => (int) ($counts['terms'] ?? 0),
+                'categories', 'category_parents', 'category_images', 'redirects_terms' => (int) ($counts['terms'] ?? 0),
                 'media', 'redirects_media' => (int) ($counts['media'] ?? 0),
                 'redirects_plugin' => (int) ($counts['redirects'] ?? 0),
                 'comments' => (int) ($counts['comments'] ?? 0),
@@ -426,7 +428,7 @@ final class ImportJob
     private function fileFor(string $phase): array
     {
         if (isset(self::PHASE_FILES[$phase])) {
-            $what = ['members' => 'users', 'categories' => 'terms', 'category_parents' => 'terms', 'media' => 'media', 'comments' => 'comments', 'redirects_terms' => 'terms', 'redirects_media' => 'media', 'redirects_plugin' => 'redirects'][$phase];
+            $what = ['members' => 'users', 'categories' => 'terms', 'category_parents' => 'terms', 'category_images' => 'terms', 'media' => 'media', 'comments' => 'comments', 'redirects_terms' => 'terms', 'redirects_media' => 'media', 'redirects_plugin' => 'redirects'][$phase];
 
             return [self::PHASE_FILES[$phase], $this->ctx->bundle->count($what)];
         }

@@ -65,7 +65,7 @@ entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 | WordPress | ExpressionEngine |
 |---|---|
 | Post type | Channel (same short name), with a `{channel}_wordpress` field group: body (`rte`, rendered HTML with media URLs rewritten), `wp_raw` (hidden textarea with the original block/shortcode source), excerpt, featured image, parent (hierarchical types) — each only when the bundle has data for it |
-| Taxonomy | Category group (hierarchy kept) |
+| Taxonomy | Category group (hierarchy kept). A term's image (bundle 1.2 from WordPress 0.6.0: WooCommerce product category thumbnails) becomes the category's own image, `{category_image}`; a term without one leaves an image set in EE as it is |
 | ACF / SCF field group | Field group with the same title |
 | ACF field types | see `Plan/FieldTypeMap.php`: groups and links flatten into fields, repeaters become Grid, flexible content becomes Fluid with one field group per layout, galleries become File Grid; anything EE cannot nest is kept as JSON and reported |
 | Post types that are not content | Not public in WordPress (plugin data), or a page-builder template library (Elementor, Beaver Builder, Divi, Oxygen, Bricks, Brizy): channel switched off, with the reason in `import_note`; their taxonomies are skipped with them |
@@ -111,7 +111,7 @@ EE's models, from `starter/`:
 | `entry` | Entries of a Structure listing (posts under the blog page) |
 | `index` | The site's default group index (only when the site had no default group): entries at `/{url_title}`, and "page not found" for addresses EE does not know, which would otherwise be a blank page while Strict URLs is off |
 | `{prefix}`, `{prefix}_pages`, `{prefix}_entry` | A channel at `/{prefix}/{url_title}`: its list at `/{prefix}`, the list's further pages (`/{prefix}/P20`) and each entry, through template routes, so they work with Strict URLs on |
-| `archive_{base}`, `archive_{base}_2`… | Category and tag archives at their WordPress URLs (`/category/garden-tips/fall/`, `/tag/mulch/`): one template per level of nesting, up to 4, through template routes. Each lists the category's entries, linked to where the starter templates show them. Only for public taxonomies imported into a category group; the base comes from the terms' WordPress links |
+| `archive_{base}`, `archive_{base}_2`… | Category and tag archives at their WordPress URLs (`/category/garden-tips/fall/`, `/tag/mulch/`): one template per level of nesting, up to 4, through template routes. Each shows the category's image, if it has one, and lists the category's entries, linked to where the starter templates show them. Only for public taxonomies imported into a category group; the base comes from the terms' WordPress links |
 | `list_{path}`, `list_{path}_pages` | A content type's archive (`/handbook/`) at its WordPress URL, when the type has no list above: hierarchical types, whose entries are Structure pages |
 
 Links in content and menu items that point at a term or content type archive are rewritten to its new URL, which

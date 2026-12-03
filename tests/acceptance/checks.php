@@ -4,7 +4,7 @@
  * PHP through `ddev exec`. Runs inside the web container.
  *
  *   php checks.php checksums
- *   php checks.php variants <bundle.zip> <dir>        tamper / v2 / v11 copies
+ *   php checks.php variants <bundle.zip> <dir>        tamper / v2 / v11 / img copies
  *   php checks.php clash <bundle.zip> <dir>           a copy whose WordPress names clash in EE
  *   php checks.php nonlatin <bundle.zip> <dir>         a copy with Japanese slugs and ?p= style links
  *   php checks.php plugins <bundle.zip> <dir>          a format 1.2 copy with WooCommerce, Polylang, events, Redirection
@@ -55,7 +55,7 @@ switch ($cmd) {
         break;
 
     case 'variants':
-        foreach (['tamper', 'v2', 'v11'] as $v) {
+        foreach (['tamper', 'v2', 'v11', 'img'] as $v) {
             @mkdir("$b/$v", 0777, true);
             $z = new ZipArchive();
             $z->open($a);
@@ -83,6 +83,20 @@ switch ($cmd) {
             $m['files'][$f] = 'sha256:' . hash_file('sha256', "$b/v11/$f");
         }
         file_put_contents("$b/v11/manifest.json", json_encode($m));
+        // img: term images (format 1.2 from WordPress 0.6.0). Boston gets the first file; Northeast
+        // one that is not in the bundle.
+        $m = json_decode(file_get_contents("$b/img/manifest.json"), true);
+        $media = json_decode(strtok(file_get_contents("$b/img/media.ndjson"), "\n"), true);
+        $out = '';
+        foreach (file("$b/img/terms.ndjson") as $l) {
+            $r = json_decode($l, true);
+            $r['image'] = ['Boston' => (int) $media['id'], 'Northeast' => 999999][$r['name']] ?? null;
+            $out .= json_encode($r, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        }
+        file_put_contents("$b/img/terms.ndjson", $out);
+        $m['files']['terms.ndjson'] = 'sha256:' . hash_file('sha256', "$b/img/terms.ndjson");
+        file_put_contents("$b/img/manifest.json", json_encode($m));
+        file_put_contents("$b/img-media-id", (string) $media['id']);
         echo "ok\n";
         break;
 

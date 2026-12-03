@@ -159,6 +159,25 @@ v11=$(ee caravan:import $T/v11 --media-from=$MEDIA)
 v11e=$(echo "$v11" | grep -E '^\s+Entries: ')
 [[ "$v11" == *"Import finished"* && "$v11e" == *updated* && "$v11e" != *created* ]] && r PASS "a format 1.1 bundle with an unknown key on every record imports fine" "$(echo "$v11e" | tr -s ' ')" || r FAIL "1.1 bundle" "$(echo "$v11" | tail -3)"
 
+# 8b. Category images (a term's `image`) ------------------------------------------------------
+# Boston's image is set from the bundle and recorded as used; Northeast's is not in the bundle
+# (reported); an image an editor gave Formats' first category survives a re-import.
+cimg() { q "SELECT IFNULL(c.cat_image,'') FROM exp_categories c JOIN exp_caravan_ids i ON i.ee_id=c.cat_id AND i.kind='term' WHERE c.cat_name='$1' LIMIT 1"; }
+wpfile=$(x cat $T/img-media-id)
+eefile=$(q "SELECT ee_id FROM exp_caravan_ids WHERE kind='media' AND source_id='$wpfile'")
+edited=$(q "SELECT c.cat_id FROM exp_categories c JOIN exp_category_groups g ON g.group_id=c.group_id WHERE g.group_name='Formats' ORDER BY c.cat_id LIMIT 1")
+q "UPDATE exp_categories SET cat_image='{file:$eefile:url}' WHERE cat_id=$edited"
+img=$(ee caravan:import $T/img --plan=$T/plan.json --media-from=$MEDIA)
+boston_img=$(cimg Boston); ne_img=$(cimg Northeast)
+usage=$(q "SELECT COUNT(*) FROM exp_file_usage u JOIN exp_categories c ON c.cat_id=u.cat_id WHERE c.cat_name='Boston' AND u.file_id='$eefile'")
+kept=$(q "SELECT cat_image FROM exp_categories WHERE cat_id=$edited")
+missing=$(x grep -c 'category image' $C/system/user/cache/caravan/jobs/$(latest_job)/report.md)
+img2=$(ee caravan:import $T/img --plan=$T/plan.json --media-from=$MEDIA | grep -E '^\s+Categories: ')
+q "UPDATE exp_categories SET cat_image=NULL WHERE cat_id=$edited"
+[[ -n "$eefile" && "$boston_img" == "{file:$eefile:url}" && -z "$ne_img" && "$usage" == 1 && "$kept" == "{file:$eefile:url}" && "$img" == *"1 image set"* && "$missing" -ge 1 && "$img2" == *"1 image unchanged"* ]] \
+  && r PASS "category images: set from the term's image and recorded as used; a missing one is reported; an editor's image survives; re-import changes nothing" "Boston=$boston_img usage=$usage Northeast=${ne_img:-none} edited=$kept; again: $(echo $img2)" \
+  || r FAIL "category images" "eefile=$eefile Boston=$boston_img NE=$ne_img usage=$usage kept=$kept missing=$missing | $(echo "$img" | grep -E 'Categories|rror') | $img2"
+
 # 9. Resume ---------------------------------------------------------------------------------
 ee caravan:undo --force >/dev/null
 crash=$(ddev exec "CARAVAN_DEBUG_DIE_AFTER_RECORDS=470 php system/ee/eecli.php caravan:import $B --plan=$T/plan.json --media-from=$MEDIA" 2>&1 | grep -c "CARAVAN_DEBUG_DIE_AFTER_RECORDS reached")

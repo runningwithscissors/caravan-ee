@@ -4,6 +4,7 @@
 {if no_results}{redirect="404"}{/if}
 {layout:set name="title"}{category_name}{/layout:set}
 <h1>{category_name}</h1>
+{if category_image}<p><img class="category-image" src="{category_image}" alt=""></p>{/if}
 {if category_description}<p>{category_description}</p>{/if}
 <div class="listing">
 {exp:channel:entries channel="[[CHANNELS]]" category="{category_id}" dynamic="no" limit="20" paginate="bottom" disable="member_data"}

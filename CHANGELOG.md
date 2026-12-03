@@ -6,6 +6,10 @@
   WooCommerce): a product page shows its price, stock and variations. Dates show in the WordPress
   site's time zone, Grids as tables, galleries as images, relationships as links.
 - The plan note and report no longer say WooCommerce products are not imported.
+- Category images: a term's `image` (WooCommerce product category thumbnails, from Caravan for
+  WordPress 0.6.0) becomes the category's own image, in a new step after files. EE records the
+  file as used by the category, and the starter category archive shows the image. A term without
+  an image leaves one set in EE alone; an image that is not in the bundle is reported.
 
 ## 0.6.0 (2026-12-02)
 

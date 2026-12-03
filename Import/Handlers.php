@@ -31,6 +31,9 @@ final class Handlers
             case 'category_parents':
                 $h = [new CategoryImporter($this->ctx), 'parent'];
                 break;
+            case 'category_images':
+                $h = [new CategoryImporter($this->ctx), 'image'];
+                break;
             case 'media':
                 $h = [new MediaImporter($this->ctx), 'import'];
                 break;
