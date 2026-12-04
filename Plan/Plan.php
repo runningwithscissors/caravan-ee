@@ -20,7 +20,7 @@ final class Plan
 
     public function __construct(array $data)
     {
-        $this->data = self::applyBodyEditor($data);
+        $this->data = self::applyBuilderLayout(self::applyBodyEditor($data));
     }
 
     /**
@@ -28,6 +28,27 @@ final class Plan
      * source is the post's content), so the plan has one place to choose it. Other fields keep
      * their own type.
      */
+    /**
+     * content.builder_layout ("pagecraft" or "none") switches the page-builder layout fields
+     * (source core content_layout) on or off together.
+     */
+    private static function applyBuilderLayout(array $data): array
+    {
+        $layout = $data['content']['builder_layout'] ?? null;
+        if (! in_array($layout, ['pagecraft', 'none'], true)) {
+            return $data;
+        }
+        foreach ($data['field_groups'] ?? [] as $g => $group) {
+            foreach ($group['fields'] ?? [] as $f => $spec) {
+                if (($spec['source']['core'] ?? null) === 'content_layout') {
+                    $data['field_groups'][$g]['fields'][$f]['import'] = $layout === 'pagecraft';
+                }
+            }
+        }
+
+        return $data;
+    }
+
     private static function applyBodyEditor(array $data): array
     {
         $editor = $data['content']['body_editor'] ?? null;
@@ -237,7 +258,7 @@ final class Plan
     /** A content.* setting, with the default a plan written before it existed gets. */
     public function contentSetting(string $key): string
     {
-        $defaults = ['builder_html' => 'clean', 'links' => 'rewrite', 'forms' => 'keep', 'body_editor' => 'rte'];
+        $defaults = ['builder_html' => 'clean', 'links' => 'rewrite', 'forms' => 'keep', 'body_editor' => 'rte', 'builder_layout' => 'none'];
 
         return (string) ($this->data['content'][$key] ?? $defaults[$key] ?? '');
     }
@@ -316,6 +337,11 @@ final class Plan
             $problems[] = 'content.body_editor must be rte or mason';
         } elseif (($content['body_editor'] ?? 'rte') === 'mason' && ! \BisonDigital\Caravan\Import\Mason::installed()) {
             $problems[] = 'content.body_editor is mason, but the Mason add-on is not installed: install it or choose rte';
+        }
+        if (! in_array($content['builder_layout'] ?? 'none', ['pagecraft', 'none'], true)) {
+            $problems[] = 'content.builder_layout must be pagecraft or none';
+        } elseif (($content['builder_layout'] ?? 'none') === 'pagecraft' && ! \BisonDigital\Caravan\Import\PageCraft::installed()) {
+            $problems[] = 'content.builder_layout is pagecraft, but the PageCraft add-on is not installed: install it or choose none';
         }
         foreach ((array) ($this->data['seo']['fallbacks'] ?? []) as $source) {
             if (! isset(\BisonDigital\Caravan\Import\SeoImporter::FALLBACKS[$source])) {

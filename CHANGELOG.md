@@ -10,6 +10,10 @@
   WordPress 0.6.0) becomes the category's own image, in a new step after files. EE records the
   file as used by the category, and the starter category archive shows the image. A term without
   an image leaves one set in EE alone; an image that is not in the bundle is reported.
+- PageCraft: with Bison Digital's PageCraft installed, page-builder entries' layouts import into
+  a PageCraft field (`{channel}_layout`; `content.builder_layout`, "Page-builder layouts" on the
+  plan screen) as native PageCraft sections, one per builder section, with file tags and
+  rewritten links. Starter templates show the layout in place of the body when there is one.
 - Mason: with Bison Digital's Mason installed, post bodies import into Mason fields by default
   (`content.body_editor`, "Post bodies" on the plan screen; `rte` keeps the Rich Text Editor).
   Bodies become editable Mason blocks, with images at the imported files' URLs, links to imported

@@ -292,6 +292,10 @@ final class Planner
             if ($s['builder']) {
                 // The page builder's HTML exactly as exported, whatever content.builder_html does to the body.
                 $core[] = $this->coreSpec($coreKey, $name . '_builder_html', $label . ' page-builder HTML', 'textarea', ['core' => 'content_builder'], ['hidden' => true]);
+                if (\BisonDigital\Caravan\Import\PageCraft::installed()) {
+                    // Builder entries' layout as PageCraft sections; other entries leave it empty.
+                    $core[] = $this->coreSpec($coreKey, $name . '_layout', $label . ' layout', 'page_craft', ['core' => 'content_layout']);
+                }
             }
             if ($s['excerpt']) {
                 $core[] = $this->coreSpec($coreKey, $name . '_excerpt', 'Excerpt', 'textarea', ['core' => 'excerpt']);
@@ -458,9 +462,10 @@ final class Planner
                 'links'           => 'rewrite',
                 'forms'           => 'keep',
                 'body_editor'     => $this->bodyEditor(),
+                'builder_layout'  => \BisonDigital\Caravan\Import\PageCraft::installed() && array_sum(array_column($stats, 'builder')) ? 'pagecraft' : 'none',
                 'builder_entries' => array_sum(array_column($stats, 'builder')),
                 'form_entries'    => array_sum(array_column($stats, 'forms')),
-                'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove". body_editor: "mason" puts bodies in a Mason field (when the Mason add-on is installed: text, headings, lists, tables, images and links stay editable; embedded players become Embed bricks) or "rte" in a Rich Text Editor field.',
+                'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove". body_editor: "mason" puts bodies in a Mason field (when the Mason add-on is installed: text, headings, lists, tables, images and links stay editable; embedded players become Embed bricks) or "rte" in a Rich Text Editor field. builder_layout: "pagecraft" also puts page-builder entries\' layout into a PageCraft field ({channel}_layout: one PageCraft section per builder section, text, images and links editable; when the PageCraft add-on is installed) or "none".',
             ],
         ] + $this->commentsPlan() + $this->structurePlan($types, $channels) + $this->templatesPlan($channels) + $this->attachmentPages() + [
             'skip_entries'            => [

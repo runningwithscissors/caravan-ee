@@ -296,6 +296,12 @@ $exists = '<span class="cv-badge cv-badge--updated"><i class="fal fa-link fa-fw"
                                         <label class="checkbox-label"><input type="radio" name="content_body_editor" value="<?= $opt ?>" <?= ($content['body_editor'] ?? 'rte') === $opt ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_body_editor_' . $opt) ?></div></label>
                                     <?php endforeach; ?></fieldset>
                                 <?php endif; ?>
+                                <?php if (\BisonDigital\Caravan\Import\PageCraft::installed() || ($content['builder_layout'] ?? 'none') === 'pagecraft') : ?>
+                                    <fieldset class="cv-option-group"><legend><?= lang('caravan_builder_layout') ?></legend>
+                                    <?php foreach (['pagecraft', 'none'] as $opt) : ?>
+                                        <label class="checkbox-label"><input type="radio" name="content_builder_layout" value="<?= $opt ?>" <?= ($content['builder_layout'] ?? 'none') === $opt ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_builder_layout_' . $opt) ?></div></label>
+                                    <?php endforeach; ?></fieldset>
+                                <?php endif; ?>
                                 <fieldset class="cv-option-group"><legend><?= lang('caravan_links') ?></legend>
                                 <?php foreach (['rewrite', 'keep'] as $opt) : ?>
                                     <label class="checkbox-label"><input type="radio" name="content_links" value="<?= $opt ?>" <?= ($content['links'] ?? 'rewrite') === $opt ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_links_' . $opt) ?></div></label>

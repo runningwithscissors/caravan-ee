@@ -258,7 +258,7 @@ final class StructureApplier
 
         $fieldId = (int) $field->field_id;
         self::forgetFieldColumns($fieldId);
-        if (in_array($spec['type'], ['rte', 'textarea', 'mason'], true)) {
+        if (in_array($spec['type'], ['rte', 'textarea', 'mason', 'page_craft'], true)) {
             $this->widenColumn($fieldId);
         }
         if ($spec['type'] === 'grid') {

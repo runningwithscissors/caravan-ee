@@ -207,6 +207,36 @@ else
   r SKIP "Mason bodies" "Mason is not installed"
 fi
 
+# 8d. PageCraft layouts (content.builder_layout "pagecraft", the default when PageCraft is installed)
+# Two pages in the builder variant were built with Elementor. Their layout goes into a PageCraft
+# field as native sections, one per builder section; images keep EE file tags, links are
+# rewritten; the page renders through PageCraft; other pages show their body; undo removes it.
+if [[ "$(q "SELECT COUNT(*) FROM exp_modules WHERE module_name='Page_craft'")" == 1 ]]; then
+  ee caravan:undo --force >/dev/null
+  ee caravan:plan $T/builder --plan=$T/plan-pc.json >/dev/null
+  rte $T/plan-pc.json
+  layout=$(x php $A/tests/acceptance/checks.php plan-get $T/plan-pc.json content.builder_layout)
+  pimp=$(ee caravan:import $T/builder --plan=$T/plan-pc.json --media-from=$MEDIA)
+  pf=$(q "SELECT field_id FROM exp_channel_fields WHERE field_name='page_layout' AND field_type='page_craft'")
+  pfilled=$(q "SELECT COUNT(*) FROM exp_channel_data_field_$pf WHERE field_id_$pf <> ''")
+  psect=$(q "SELECT SUM((LENGTH(field_id_$pf) - LENGTH(REPLACE(field_id_$pf, 'is-section is-box', ''))) / 17) FROM exp_channel_data_field_$pf")
+  ptags=$(q "SELECT COUNT(*) FROM exp_channel_data_field_$pf WHERE field_id_$pf REGEXP '\\{file:[0-9]+:url\\}' AND field_id_$pf LIKE '%/sample-page%'")
+  curl -sk -o /dev/null "$U/lorem-ipsum/"
+  ppage=$(curl -sk "$U/lorem-ipsum/" | tr -d '\n')
+  pplain=$(curl -sk "$U/sample-page/" | tr -d '\n')
+  pmd5() { q "SELECT MD5(GROUP_CONCAT(field_id_$pf ORDER BY entry_id)) FROM exp_channel_data_field_$pf"; }
+  pbefore=$(pmd5); ee caravan:import $T/builder --plan=$T/plan-pc.json --media-from=$MEDIA >/dev/null; pagain=$([[ "$(pmd5)" == "$pbefore" ]] && echo unchanged || echo CHANGED)
+  ee caravan:undo --force >/dev/null
+  pleft=$(q "SELECT COUNT(*) FROM exp_channel_fields WHERE field_type='page_craft'")
+  [[ "$layout" == pagecraft && -n "$pf" && "$pfilled" == 2 && "${psect%%.*}" == 7 && "$ptags" == 1 \
+     && "$ppage" == *'contentbox-runtime.css'* && "$ppage" == *'class="is-section is-box is-section-auto" id="hero"'* && "$ppage" == *'src="'"$U"'/uploads/'* && "$ppage" == *'href="/sample-page"'* \
+     && "$pplain" != *'is-section'* && "$pimp" == *"2 page-builder layouts as PageCraft sections"* && "$pagain" == unchanged && "$pleft" == 0 ]] \
+    && r PASS "PageCraft: builder pages' layout as native sections (one per builder section, ids kept), file tags and rewritten links, rendered by PageCraft; other pages show the body; re-import unchanged; undo removes the field" "layouts $pfilled, sections ${psect%%.*}; re-import: layouts $pagain; after undo: $pleft" \
+    || r FAIL "PageCraft layouts" "layout=$layout field=$pf filled=$pfilled sections=$psect tags=$ptags plain-has-section=$([[ "$pplain" == *is-section* ]] && echo y) left=$pleft | $(echo "$pimp" | grep -E 'Content|rror') | $pagain"
+else
+  r SKIP "PageCraft layouts" "PageCraft is not installed"
+fi
+
 # 9. Resume ---------------------------------------------------------------------------------
 ee caravan:undo --force >/dev/null
 crash=$(ddev exec "CARAVAN_DEBUG_DIE_AFTER_RECORDS=470 php system/ee/eecli.php caravan:import $B --plan=$T/plan.json --media-from=$MEDIA" 2>&1 | grep -c "CARAVAN_DEBUG_DIE_AFTER_RECORDS reached")

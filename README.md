@@ -97,6 +97,18 @@ still in the hidden `{channel}_wp_raw` / `{channel}_builder_html` fields. Templa
 body with the same `{field}` tag. Undo deletes the Embed brick, unless a Mason field Caravan
 did not create still offers it.
 
+**PageCraft.** With Bison Digital's PageCraft add-on installed, a channel with page-builder
+entries (Elementor, Divi, Beaver Builder…) also gets a **layout** field (`{channel}_layout`, a
+PageCraft field; `content.builder_layout: "pagecraft"`, or `"none"` on the plan screen). Each
+builder entry's layout goes into it as native PageCraft sections, one per section of the builder
+page (its id kept, so in-page links still land); content outside any section is split at its
+`h1` / `h2` headings. Text, headings, images, links and lists are editable in PageCraft. Images
+keep EE file tags, and links to imported entries are rewritten. Columns, backgrounds and spacing
+are not carried over yet. The body is still imported, for search and listings. The starter
+templates show the layout when an entry has one and the body otherwise
+(`{if page_layout}{page_layout}{if:else}{page_body}{/if}`). Undo removes the field with the
+others.
+
 **Structure.** With a 1.1 bundle and Structure installed, pages go into Structure's tree through
 Structure's own code: the WordPress front page becomes Structure's home (`/`), then the main
 menu's pages in its order and nesting (an item's nearest page ancestor in the menu is its parent),

@@ -366,3 +366,18 @@ caravan-ee-backups/before-trial-5-files.tgz). 3,180 entries in about 5 minutes, 
   dropped. Images 400 in, 400 out.
 - WordPress's navigation block writes a `<ul>` directly inside a `<ul>` with no `<li>` before it;
   its items are taken into the outer list. Table captions become a paragraph before the table.
+
+## PageCraft layouts (2026-12-04)
+
+- PageCraft stores `{html, mainCss, sectionCss}` JSON and accepts it written by code (its save()
+  names "a programmatic write"); on output EE's `file_field->parse_string` resolves
+  `{file:ID:url}`, so layouts keep file tags (unlike Mason).
+- Section markup copied from what PageCraft's editor saves (ee-pb entries): `is-section is-box
+  is-section-auto` › `is-overlay` › `is-container is-content-1200 v3` › `row` › `column`.
+- Boundaries: BuilderHtml keeps a wrapper only when it has an id/class/role, and builder
+  sections usually do, so top-level wrappers are the sections; otherwise h1/h2 splits.
+- libxml percent-encodes `{` `}` in src/href on saveHTML; PageCraftDoc puts file tags back.
+- Level 2 (columns, backgrounds, spacing) needs the builder's layout tree in the bundle
+  (exporter work). The suite's builder variant uses fixtures/builder's Elementor pages.
+- Installed on caravan-ee from ee-pb's dist/PageCraft-2.6.1 (snapshot before-pagecraft). The
+  CP editor opening an imported layout has not been checked (needs a CP login).

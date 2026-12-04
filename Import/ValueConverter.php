@@ -167,6 +167,20 @@ final class ValueConverter
                     }
 
                     return ['type' => 'wysiwyg', 'value' => $html];
+                case 'content_layout':
+                    // A builder entry's layout: its HTML cleaned (whatever builder_html does to the
+                    // body), for PageCraftDoc. Entries not built with a page builder have none.
+                    $builder = self::builder($context);
+                    $html = $builder !== null ? ($context['content']['rendered'] ?? null) : null;
+                    if (! is_string($html)) {
+                        return null;
+                    }
+                    $html = BuilderHtml::clean($html, $builder)['html'];
+                    if ($this->ctx->plan->contentSetting('forms') === 'remove') {
+                        $html = Forms::remove($html)[0];
+                    }
+
+                    return ['type' => 'wysiwyg', 'value' => $html];
                 case 'content_builder':
                     return ['type' => 'textarea', 'value' => self::builder($context) !== null ? ($context['content']['rendered'] ?? null) : null];
                 case 'content_raw':
@@ -270,6 +284,18 @@ final class ValueConverter
 
             case 'mason':
                 return is_string($value) ? $this->mason($value, $spec['name']) : '';
+
+            case 'page_craft':
+                if (! is_string($value) || trim($value) === '') {
+                    return '';
+                }
+                $r = PageCraftDoc::convert($this->rewriter->rewrite($value, $spec['name']));
+                if ($r['sections']) {
+                    $this->ctx->report->count('content', 'page-builder layouts as PageCraft sections');
+                    $this->ctx->report->count('content', 'PageCraft sections', $r['sections']);
+                }
+
+                return PageCraft::value($r['html']);
 
             case 'number':
             case 'slider':

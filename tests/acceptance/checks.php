@@ -97,6 +97,30 @@ switch ($cmd) {
         $m['files']['terms.ndjson'] = 'sha256:' . hash_file('sha256', "$b/img/terms.ndjson");
         file_put_contents("$b/img/manifest.json", json_encode($m));
         file_put_contents("$b/img-media-id", (string) $media['id']);
+        // builder: two pages built with Elementor (the real pages in fixtures/builder), one image
+        // pointed at a file in the bundle and one link at an imported page.
+        @mkdir("$b/builder", 0777, true);
+        $z = new ZipArchive();
+        $z->open($a);
+        $z->extractTo("$b/builder");
+        $z->close();
+        $m = json_decode(file_get_contents("$b/builder/manifest.json"), true);
+        $fx = __DIR__ . '/../fixtures/builder';
+        $home = (string) preg_replace('/src="[^"]*element_0-820x1024\.webp"/', 'src="' . $media['url'] . '"', file_get_contents("$fx/elementor-home.html"), 1);
+        $home = str_replace('href="/content"', 'href="https://wordpress-test.ddev.site/sample-page/"', $home);
+        $pages = ['lorem-ipsum' => $home, 'page-with-comments-disabled' => file_get_contents("$fx/elementor-contact.html")];
+        $out = '';
+        foreach (file("$b/builder/content/page.ndjson") as $l) {
+            $r = json_decode($l, true);
+            if (isset($pages[$r['slug']])) {
+                $r['content']['format'] = 'builder:elementor';
+                $r['content']['rendered'] = $pages[$r['slug']];
+            }
+            $out .= json_encode($r, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        }
+        file_put_contents("$b/builder/content/page.ndjson", $out);
+        $m['files']['content/page.ndjson'] = 'sha256:' . hash_file('sha256', "$b/builder/content/page.ndjson");
+        file_put_contents("$b/builder/manifest.json", json_encode($m));
         echo "ok\n";
         break;
 

@@ -424,7 +424,9 @@ final class StarterTemplates
             $lines[] = '{' . $f . '}<p><img src="{url}" alt="{title}"></p>{/' . $f . '}';
         }
         if ($f = $this->field($type, 'content')) {
-            $lines[] = '{' . $f . '}';
+            // A page-builder entry's PageCraft layout, when it has one, in place of the body.
+            $layout = $this->field($type, 'content_layout');
+            $lines[] = $layout !== null ? '{if ' . $layout . '}{' . $layout . '}{if:else}{' . $f . '}{/if}' : '{' . $f . '}';
         }
         if (($list = $this->groupFields($type)) !== '') {
             $lines[] = $list;
