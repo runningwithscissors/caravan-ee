@@ -524,6 +524,47 @@ switch ($cmd) {
         echo "$ok ok, $bad bad\n";
         break;
 
+    case 'mason':
+        // Mason bodies in a dump: valid documents, no EE tags or old upload URLs, images and
+        // Embed bricks present, links to the old site ($b = its host) rewritten.
+        $d = json_decode(file_get_contents($a), true);
+        $t = ['bodies' => 0, 'invalid' => 0, 'tags' => 0, 'uploads' => 0, 'images' => 0, 'bricks' => 0, 'links' => 0, 'old_links' => 0, 'relative' => 0];
+        $walk = function ($n) use (&$walk, &$t, $b) {
+            $type = $n['type'] ?? '';
+            $type === 'image' && $t['images']++;
+            $type === 'masonBrick' && ($n['attrs']['type'] ?? '') === 'caravan_embed' && $t['bricks']++;
+            foreach ($n['marks'] ?? [] as $m) {
+                if (($m['type'] ?? '') === 'link') {
+                    $h = (string) ($m['attrs']['href'] ?? '');
+                    $t['links']++;
+                    // Date archives, wp-admin and wp-login stay (reported); anything else is a miss.
+                    str_contains($h, $b) && ! preg_match('#://[^/]+/(\d{4}/\d{2}/(\d{2}/)?$|wp-admin/|wp-login\.php)#', $h) && $t['old_links']++;
+                    str_starts_with($h, '/') && $t['relative']++;
+                }
+            }
+            foreach ($n['content'] ?? [] as $c) {
+                $walk($c);
+            }
+        };
+        foreach ($d as $e) {
+            foreach ($e['fields'] as $f => $v) {
+                if (! is_string($v) || ! str_ends_with($f, '_body') || $v === '') {
+                    continue;
+                }
+                $t['bodies']++;
+                $doc = json_decode($v, true);
+                if (! is_array($doc) || ($doc['type'] ?? '') !== 'doc' || ($doc['schemaVersion'] ?? 0) !== 1) {
+                    $t['invalid']++;
+                    continue;
+                }
+                $t['tags'] += preg_match_all('/\{file:\d+:url\}|\{filedir_\d+\}/', $v);
+                $t['uploads'] += substr_count($v, '/wp-content/uploads/');
+                $walk($doc);
+            }
+        }
+        echo json_encode($t), "\n";
+        break;
+
     case 'content':
         $d = json_decode(file_get_contents($a), true);
         $n = $tags = 0;

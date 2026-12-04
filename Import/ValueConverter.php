@@ -21,6 +21,7 @@ final class ValueConverter
 {
     private Context $ctx;
     private ContentRewriter $rewriter;
+    private ?MasonDoc $masonDoc = null;
     /** @var array<int, array<string, int>> field_id → col_name → col_id */
     private array $columns = [];
     private string $timezone;
@@ -56,6 +57,34 @@ final class ValueConverter
         }
 
         return $r['html'];
+    }
+
+    /**
+     * Body HTML → a Mason document (JSON), with media pointed at the imported files. Links to
+     * other entries are rewritten in the references pass (LinkRewriter::rewriteMason), once
+     * every entry has its address.
+     */
+    public function mason(string $html, string $field): string
+    {
+        $html = $this->rewriter->rewrite($html, $field);
+        $this->masonDoc ??= new MasonDoc(Mason::fileUrls());
+        $r = $this->masonDoc->convert($html);
+        $s = $r['stats'];
+        $this->ctx->report->count('content', 'Mason bodies');
+        $s['embeds'] && $this->ctx->report->count('content', 'embeds as Mason Embed bricks', $s['embeds']);
+        $s['image_links'] && $this->ctx->report->note('Mason', 'image links not kept (Mason images cannot be links)', $s['image_links']);
+        $s['files_missing'] && $this->ctx->report->note('unresolved references', 'media in ' . $field, $s['files_missing']);
+        foreach ($s['dropped'] as $tag => $n) {
+            $this->ctx->report->note('Mason', "<{$tag}> left out (kept in the hidden WordPress source field)", $n);
+        }
+        foreach ($s['unwrapped'] as $tag => $n) {
+            $this->ctx->report->note('Mason', "<{$tag}> unwrapped to its text", $n);
+        }
+        if (! $r['doc']['content']) {
+            return '';
+        }
+
+        return json_encode($r['doc'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     public static function hasReferences(array $spec): bool
@@ -238,6 +267,9 @@ final class ValueConverter
 
             case 'rte':
                 return is_string($value) ? $this->rewriter->rewrite($value, $spec['name']) : '';
+
+            case 'mason':
+                return is_string($value) ? $this->mason($value, $spec['name']) : '';
 
             case 'number':
             case 'slider':

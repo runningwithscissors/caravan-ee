@@ -10,6 +10,11 @@
   WordPress 0.6.0) becomes the category's own image, in a new step after files. EE records the
   file as used by the category, and the starter category archive shows the image. A term without
   an image leaves one set in EE alone; an image that is not in the bundle is reported.
+- Mason: with Bison Digital's Mason installed, post bodies import into Mason fields by default
+  (`content.body_editor`, "Post bodies" on the plan screen; `rte` keeps the Rich Text Editor).
+  Bodies become editable Mason blocks, with images at the imported files' URLs, links to imported
+  entries rewritten, and embeds as an Embed brick that Caravan creates and undo removes. What a
+  Mason document cannot hold (forms, scripts, linked images) is counted in the report.
 
 ## 0.6.0 (2026-12-02)
 

@@ -36,6 +36,12 @@ final class StructureApplier
         $this->channels();
 
         $specs = $this->ctx->plan->fieldSpecs();
+        foreach ($specs as $item) {
+            if ($item['spec']['type'] === 'mason' && \BisonDigital\Caravan\Plan\Plan::imports($item['spec'])) {
+                Mason::ensureEmbedBrick($this->ctx); // before the fields that offer it
+                break;
+            }
+        }
         $order = 1;
         foreach ($specs as $item) {
             if ($item['spec']['type'] !== 'fluid_field') {
@@ -252,7 +258,7 @@ final class StructureApplier
 
         $fieldId = (int) $field->field_id;
         self::forgetFieldColumns($fieldId);
-        if (in_array($spec['type'], ['rte', 'textarea'], true)) {
+        if (in_array($spec['type'], ['rte', 'textarea', 'mason'], true)) {
             $this->widenColumn($fieldId);
         }
         if ($spec['type'] === 'grid') {

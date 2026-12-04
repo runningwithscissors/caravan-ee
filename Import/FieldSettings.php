@@ -29,7 +29,7 @@ final class FieldSettings
             'field_order'        => $order,
             'field_instructions' => (string) ($spec['instructions'] ?? ''),
             'field_required'     => 'n', // Imported content must load even where WordPress allowed blanks.
-            'field_search'       => in_array($spec['type'], ['text', 'textarea', 'rte'], true) ? 'y' : 'n',
+            'field_search'       => in_array($spec['type'], ['text', 'textarea', 'rte', 'mason'], true) ? 'y' : 'n',
             'field_is_hidden'    => ! empty($spec['settings']['hidden']) ? 'y' : 'n',
             'field_is_conditional' => 'n',
             'enable_frontedit'   => 'n',
@@ -70,6 +70,10 @@ final class FieldSettings
 
             case 'rte':
                 return ['field_text_direction' => 'ltr', 'field_fmt' => 'none'];
+
+            case 'mason':
+                // Rich text and bricks, the full toolbar, and the brick embedded players become.
+                return ['mason_mode' => 'rt_blocks', 'mason_toolbar' => 'full', 'mason_tools' => [], 'mason_bricks' => [MasonDoc::EMBED_BRICK], 'mason_min_height' => 300, 'field_fmt' => 'none'];
 
             case 'url':
                 return ['allowed_url_schemes' => ['http://', 'https://', '//', 'mailto:', 'tel:', '/'], 'url_scheme_placeholder' => '//'];

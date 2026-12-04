@@ -15,6 +15,10 @@ final class ReferenceResolver
     private ValueConverter $values;
     /** @var array[] */
     private array $specs = [];
+    /** @var array[] top-level Mason fields, whose documents' links are rewritten */
+    private array $mason = [];
+    /** @var callable|null */
+    private $fileUrls = null;
     /** @var array[] top-level RTE fields whose links are rewritten */
     private array $rte = [];
     private ?LinkRewriter $links = null;
@@ -32,10 +36,13 @@ final class ReferenceResolver
                 if (\BisonDigital\Caravan\Plan\Plan::imports($spec) && ($spec['type'] ?? '') === 'rte') {
                     $this->rte[] = $spec;
                 }
+                if (\BisonDigital\Caravan\Plan\Plan::imports($spec) && ($spec['type'] ?? '') === 'mason') {
+                    $this->mason[] = $spec;
+                }
             }
         }
         $links = new LinkRewriter($ctx);
-        if ($this->rte && $links->enabled()) {
+        if (($this->rte || $this->mason) && $links->enabled()) {
             $this->links = $links;
         }
     }
@@ -62,6 +69,20 @@ final class ReferenceResolver
             $html = $fieldId ? (string) $entry->$property : '';
             $new = $html !== '' ? $this->links->rewrite($html) : $html;
             if ($new !== $html) {
+                $entry->$property = $new;
+                $changed = true;
+            }
+        }
+        foreach ($this->links ? $this->mason : [] as $spec) {
+            $fieldId = $this->ctx->map->eeId('field', $spec['key']);
+            $property = 'field_id_' . $fieldId;
+            $stored = $fieldId ? (string) $entry->$property : '';
+            $doc = $stored !== '' ? json_decode($stored, true) : null;
+            if (! is_array($doc) || stripos($stored, '"link"') === false) {
+                continue;
+            }
+            $new = json_encode($this->links->rewriteMason($doc, $this->fileUrls ??= Mason::fileUrls()), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if ($new !== $stored) {
                 $entry->$property = $new;
                 $changed = true;
             }

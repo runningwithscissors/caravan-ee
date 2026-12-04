@@ -344,3 +344,25 @@ caravan-ee-backups/before-trial-5-files.tgz). 3,180 entries in about 5 minutes, 
   the WooCommerce extension (TermImages); the importer sets `cat_image` to `{file:ID:url}` in a
   category_images phase after media, through the Category model so exp_file_usage gets its row
   (undo removes both). EE's `{category_image}` in category_heading prints the URL.
+
+## Mason bodies (2026-12-04)
+
+- Mason stores a TipTap / ProseMirror document as JSON in the field. `Import/MasonDoc.php` turns
+  body HTML into one with DOMDocument; it never calls Mason's code. Node and mark names were
+  checked against Mason 1.19.1's editor bundle (`themes/user/mason/js/mason.js`); images there
+  are block nodes, bricks are atoms in the block group.
+- Mason's `DocumentRenderer` escapes everything, braces included, so `{file:ID:url}` cannot go in
+  a document: images get the File model's URL, made site-relative when it is on this site's
+  host. If Mason ever resolves file tags in image `src`, switch to the tag (it survives moving
+  the upload directory). A possible Mason enhancement.
+- Mason has no raw-HTML node. Embeds go to a brick Caravan creates (`caravan_embed`, its partial
+  stored in `exp_mason_bricks.partial`); forms, scripts, SVG are dropped and counted.
+- Links are rewritten in the references pass by walking the stored document's link marks
+  (`LinkRewriter::rewriteMason`), not by rebuilding the document; a link to a file gets the
+  file's URL.
+- Round trip on the fixture (`.t5/mason-try.php`, scratch, not committed): convert, render with
+  Mason's renderer, compare text. 83 bodies; the 5 differences are expected: `<q>` gains curly
+  quotes, the audio fallback link is replaced by the player, an archive dropdown's options are
+  dropped. Images 400 in, 400 out.
+- WordPress's navigation block writes a `<ul>` directly inside a `<ul>` with no `<li>` before it;
+  its items are taken into the outer list. Table captions become a paragraph before the table.

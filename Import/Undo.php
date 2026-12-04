@@ -152,6 +152,13 @@ final class Undo
             }
         }
 
+        // Mason bricks last: the fields that offered them are gone. One another Mason field still
+        // offers (a second source's import, or the site's own) is kept.
+        if (! empty($byKind['mason_brick'])) {
+            $n = Mason::undo($byKind['mason_brick'], []);
+            $n && $log(sprintf('Deleted %d Mason brick', $n));
+        }
+
         $this->map->forgetAll();
         ee()->db->where('source_site', $this->map->site())->delete(CARAVAN_TABLE_PREFIX . 'jobs');
 

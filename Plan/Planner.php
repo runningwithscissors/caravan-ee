@@ -286,7 +286,7 @@ final class Planner
             $core = [];
             $label = $title;
             if ($s['body']) {
-                $core[] = $this->coreSpec($coreKey, $name . '_body', $label . ' body', 'rte', ['core' => 'content', 'content_source' => 'rendered']);
+                $core[] = $this->coreSpec($coreKey, $name . '_body', $label . ' body', $this->bodyEditor(), ['core' => 'content', 'content_source' => 'rendered']);
                 $core[] = $this->coreSpec($coreKey, $name . '_wp_raw', $label . ' WordPress source', 'textarea', ['core' => 'content_raw'], ['hidden' => true]);
             }
             if ($s['builder']) {
@@ -457,9 +457,10 @@ final class Planner
                 'builder_html'    => 'clean',
                 'links'           => 'rewrite',
                 'forms'           => 'keep',
+                'body_editor'     => $this->bodyEditor(),
                 'builder_entries' => array_sum(array_column($stats, 'builder')),
                 'form_entries'    => array_sum(array_column($stats, 'forms')),
-                'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove".',
+                'note'            => 'builder_html: "clean" turns page-builder output into plain HTML (headings, text, images, links; the original is kept in the hidden {channel}_builder_html field) or "keep". links: "rewrite" points links to imported entries at their new URLs (site-relative) or "keep". forms: "keep" leaves WordPress forms in the content (they cannot submit after the move; the report lists them) or "remove". body_editor: "mason" puts bodies in a Mason field (when the Mason add-on is installed: text, headings, lists, tables, images and links stay editable; embedded players become Embed bricks) or "rte" in a Rich Text Editor field.',
             ],
         ] + $this->commentsPlan() + $this->structurePlan($types, $channels) + $this->templatesPlan($channels) + $this->attachmentPages() + [
             'skip_entries'            => [
@@ -963,6 +964,12 @@ final class Planner
     private function groupShortName(string $hint): string
     {
         return FieldTypeMap::shortName($hint);
+    }
+
+    /** Bodies go into Mason when it is installed, else the Rich Text Editor. */
+    private function bodyEditor(): string
+    {
+        return \BisonDigital\Caravan\Import\Mason::installed() ? 'mason' : 'rte';
     }
 
     private function coreSpec(string $groupKey, string $hint, string $label, string $type, array $source, array $settings = []): array

@@ -26,6 +26,9 @@ r() { RESULTS+=("$1"); printf '%-4s %s\n     %s\n' "$1" "$2" "$3"; }
 x() { ddev exec "$@" 2>/dev/null | tr -d '\r'; }
 ee() { ddev exec php system/ee/eecli.php "$@" 2>&1; }
 q() { ddev mysql -N -e "$1" 2>/dev/null | tr -d '\r'; }
+# Plans keep bodies in the Rich Text Editor (the path every site without Mason takes, and what
+# the HTML checks read); section 8c imports into Mason.
+rte() { ddev exec php system/user/addons/caravan/tests/acceptance/checks.php plan-set "$1" content.body_editor '"rte"' >/dev/null 2>&1; }
 latest_job() { q "SELECT job_id FROM exp_caravan_jobs ORDER BY created_at DESC, job_id LIMIT 1"; }
 checksums() { x php $A/tests/acceptance/checks.php checksums; }
 
@@ -60,6 +63,7 @@ done
 # 2. Plan -----------------------------------------------------------------------------------
 checksums > /tmp/caravan-acc-before-plan
 ee caravan:plan $B --plan=$T/plan.json >/dev/null
+rte $T/plan.json
 checksums > /tmp/caravan-acc-after-plan
 plan=$(x php $A/tests/acceptance/checks.php plan-summary $T/plan.json)
 if [[ "$plan" == "channels=page,post,service cat_groups=category,post_format,post_tag,service_area acf_groups=1 unassigned=1 fixture_acf_fields=14" ]] && diff -q /tmp/caravan-acc-before-plan /tmp/caravan-acc-after-plan >/dev/null; then
@@ -178,6 +182,31 @@ q "UPDATE exp_categories SET cat_image=NULL WHERE cat_id=$edited"
   && r PASS "category images: set from the term's image and recorded as used; a missing one is reported; an editor's image survives; re-import changes nothing" "Boston=$boston_img usage=$usage Northeast=${ne_img:-none} edited=$kept; again: $(echo $img2)" \
   || r FAIL "category images" "eefile=$eefile Boston=$boston_img NE=$ne_img usage=$usage kept=$kept missing=$missing | $(echo "$img" | grep -E 'Categories|rror') | $img2"
 
+# 8c. Mason bodies (content.body_editor "mason", the default when Mason is installed) ----------
+# Skipped when Mason is not installed. Bodies become Mason documents: images at the imported
+# files' URLs, embeds as Embed bricks, links rewritten; pages render through Mason; undo removes
+# the Embed brick with the fields.
+if [[ "$(q "SELECT COUNT(*) FROM exp_modules WHERE module_name='Mason'")" == 1 ]]; then
+  ee caravan:undo --force >/dev/null
+  ee caravan:plan $B --plan=$T/plan-mason.json >/dev/null
+  editor=$(x php $A/tests/acceptance/checks.php plan-get $T/plan-mason.json content.body_editor)
+  mimp=$(ee caravan:import $B --plan=$T/plan-mason.json --media-from=$MEDIA)
+  mfields=$(q "SELECT COUNT(*) FROM exp_channel_fields WHERE field_type='mason'")
+  brick=$(q "SELECT COUNT(*) FROM exp_mason_bricks b JOIN exp_caravan_ids i ON i.ee_id=b.brick_id AND i.kind='mason_brick' WHERE b.handle='caravan_embed'")
+  x "php $A/tests/acceptance/dump-entries.php > $T/dump-mason.json"
+  mstats=$(x php $A/tests/acceptance/checks.php mason $T/dump-mason.json wordpress-test.ddev.site)
+  curl -sk -o /dev/null "$U/about/page-image-alignment/"
+  mpage=$(curl -sk "$U/about/page-image-alignment/"); mimgs=$(echo "$mpage" | grep -o '<img src="/' | wc -l | tr -d ' ')
+  ee caravan:undo --force >/dev/null
+  left=$(q "SELECT (SELECT COUNT(*) FROM exp_mason_bricks) + (SELECT COUNT(*) FROM exp_channel_fields WHERE field_type='mason')")
+  m() { echo "$mstats" | sed -n "s/.*\"$1\":\([0-9]*\).*/\1/p"; }
+  [[ "$editor" == mason && "$mfields" == 3 && "$brick" == 1 && "$(m bodies)" -ge 80 && "$(m invalid)" == 0 && "$(m tags)" == 0 && "$(m uploads)" == 0 && "$(m images)" -ge 100 && "$(m bricks)" -ge 10 && "$(m old_links)" == 0 && "$(m relative)" -ge 100 && "$mimgs" -ge 10 && "$mimp" == *"Mason bodies"* && "$left" == 0 ]] \
+    && r PASS "Mason: bodies import as Mason documents (images, Embed bricks, rewritten links), pages render through Mason, undo removes the fields and the brick" "$mstats; page images=$mimgs; after undo: $left" \
+    || r FAIL "Mason bodies" "editor=$editor fields=$mfields brick=$brick $mstats imgs=$mimgs left=$left | $(echo "$mimp" | grep -E 'Content|rror')"
+else
+  r SKIP "Mason bodies" "Mason is not installed"
+fi
+
 # 9. Resume ---------------------------------------------------------------------------------
 ee caravan:undo --force >/dev/null
 crash=$(ddev exec "CARAVAN_DEBUG_DIE_AFTER_RECORDS=470 php system/ee/eecli.php caravan:import $B --plan=$T/plan.json --media-from=$MEDIA" 2>&1 | grep -c "CARAVAN_DEBUG_DIE_AFTER_RECORDS reached")
@@ -253,6 +282,7 @@ CK=$C/system/user/addons/caravan/tests/acceptance/checks.php
 x php $CK clash $C/$B $T >/dev/null
 CL=$T/clash
 ee caravan:plan $CL --plan=$T/clash-plan.json >/dev/null
+rte $T/clash-plan.json
 names=$(x php $CK plan-names $T/clash-plan.json)
 want="channels: page=Pages post=Posts service=Service elementor_library=off acme_log=off; category groups: category=Categories post_format=Formats post_tag=Tags service_area=Service Area elementor_library_category=off;"
 [[ "$names" == "$want"* && "$names" == *"Service (WordPress)"* ]] && r PASS "clashing WordPress labels get unique EE names; builder templates and non-public post types (and their taxonomies) start off" "$names" || r FAIL "unique names / default-off types" "$names"
@@ -310,6 +340,7 @@ fi
 # ACF field names, so its fields and Fluid layout groups need names of their own.
 fixture_ids=$(q "SELECT COUNT(*) FROM exp_caravan_ids WHERE source_site='https://wordpress-test.ddev.site'")
 ee caravan:plan $CL --plan=$T/second.json >/dev/null
+rte $T/second.json
 second=$(ee caravan:import $CL --plan=$T/second.json)
 layouts=$(q "SELECT GROUP_CONCAT(g.group_name SEPARATOR ' | ') FROM exp_field_groups g JOIN exp_caravan_ids i ON i.ee_id = g.group_id AND i.kind = 'field_group' AND i.source_site = 'https://clash-test.example' WHERE g.group_name LIKE 'Sections:%'")
 ee caravan:undo --source=https://clash-test.example --force >/dev/null
@@ -334,6 +365,7 @@ q "UPDATE exp_config SET value = '${strict0:-n}' WHERE site_id = 1 AND \`key\` =
 TID=$(q "SELECT t.template_id FROM exp_templates t JOIN exp_template_groups g USING(group_id) WHERE g.group_name='caravan_acceptance' AND t.template_name='page'")
 P11=$T/p11.json
 ee caravan:plan $B --plan=$P11 >/dev/null
+rte $P11
 x php $CK plan-set $P11 structure.main_menu '{"id":179,"source":"classic","name":"All Pages","why":"acceptance"}' >/dev/null
 x php $CK plan-set $P11 structure.template_id "${TID:-0}" >/dev/null
 out=$(ee caravan:import $B --plan=$P11 --media-from=$MEDIA)
@@ -374,6 +406,7 @@ setstrict y
 routes0=$(q "SELECT COUNT(*) FROM exp_template_routes")
 P19=$T/p19.json
 ee caravan:plan $B --plan=$P19 >/dev/null
+rte $P19
 defaults=$(x php $CK plan-get $P19 templates.create structure.template_id menus.snippets)
 G=$(x php $CK plan-get $P19 templates.group)
 x php $CK plan-set $P19 structure.main_menu '{"id":179,"source":"classic","name":"All Pages","why":"acceptance"}' >/dev/null
@@ -461,6 +494,7 @@ setstrict n
 other=$(x php $CK nonlatin $C/$B $T)
 NL=$T/p-nonlatin.json
 ee caravan:plan $T/nonlatin --plan=$NL >/dev/null
+rte $NL
 x php $CK plan-set $NL structure.listings '{"post":703}' >/dev/null
 x php $CK plan-set $NL redirects.enabled true >/dev/null
 nl_out=$(ee caravan:import $T/nonlatin --plan=$NL --media-from=$MEDIA)
@@ -496,6 +530,7 @@ x php $CK trial3 $C/$B $T
 x "cp -r $MEDIA $T/media3 && mv $T/media3/2008/06/canola2.jpg $T/media3/2008/06/canola2.JPG"
 T3=$T/p-trial3.json; t3_fail=""
 ee caravan:plan $T/trial3 --plan=$T3 >/dev/null
+rte $T3
 x php $CK plan-set $T3 structure.listings '{"post":703}' >/dev/null
 x php $CK plan-set $T3 structure.main_menu 'null' >/dev/null
 x php $CK plan-set $T3 redirects.enabled true >/dev/null
@@ -515,8 +550,10 @@ ee caravan:undo --force >/dev/null
 # 19d. Two WordPress sites in one EE site: a warning first; undoing either leaves no dead addresses.
 x php $CK rehost $C/$B $T
 ee caravan:plan $B --plan=$T/two-a.json >/dev/null; x php $CK plan-set $T/two-a.json structure.listings '{"post":703}' >/dev/null
+rte $T/two-a.json
 ee caravan:import $B --plan=$T/two-a.json --media-from=$MEDIA >/dev/null
 ee caravan:plan $T/rehost --plan=$T/two-b.json >/dev/null; x php $CK plan-set $T/two-b.json structure.listings '{"post":733}' >/dev/null
+rte $T/two-b.json
 two_first=$(ee caravan:import $B --plan=$T/two-a.json --media-from=$MEDIA --dry-run | grep -c 'those entries move there')
 two_out=$(ee caravan:import $T/rehost --plan=$T/two-b.json --media-from=$MEDIA)
 ee caravan:undo --source=https://other.example --force >/dev/null; two_dead1=$(x php $CK dead-uris); two_left=$(q "SELECT COUNT(*) FROM exp_channel_titles")
@@ -530,6 +567,7 @@ setstrict n
 x php $CK plugins $C/$B $T
 PL=$T/p-plugins.json; pl_fail=""
 pl_plan=$(ee caravan:plan $T/plugins --plan=$PL)
+rte $PL
 x php $CK plan-set $PL structure.listings '{"post":703}' >/dev/null
 [[ "$pl_plan" == *"multilingual (Polylang)"* ]] || pl_fail="$pl_fail no-language-warning"
 pl_groups=$(x php $CK plan-get $PL category_groups); [[ "$pl_groups" != *'"language"'* ]] || pl_fail="$pl_fail language-group"
@@ -546,6 +584,7 @@ setstrict "$strict0"
 # 18. A format 1.0 bundle imports as before ------------------------------------------------------
 B10=system/user/addons/caravan/tests/fixtures/caravan-fixture-1.0.zip
 ee caravan:plan $B10 --plan=$T/p10.json >/dev/null
+rte $T/p10.json
 keys=$(x "php -r '\$p = json_decode(file_get_contents(\"$T/p10.json\"), true); echo implode(\",\", array_intersect(array_keys(\$p), [\"comments\", \"structure\", \"attachment_pages\"]));'")
 out10=$(ee caravan:import $B10 --plan=$T/p10.json --media-from=$MEDIA)
 s10=$(q "SELECT COUNT(*) FROM exp_structure"); c10=$(q "SELECT COUNT(*) FROM exp_comments")

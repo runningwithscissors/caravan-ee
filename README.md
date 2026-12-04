@@ -64,7 +64,7 @@ entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 
 | WordPress | ExpressionEngine |
 |---|---|
-| Post type | Channel (same short name), with a `{channel}_wordpress` field group: body (`rte`, rendered HTML with media URLs rewritten), `wp_raw` (hidden textarea with the original block/shortcode source), excerpt, featured image, parent (hierarchical types) — each only when the bundle has data for it |
+| Post type | Channel (same short name), with a `{channel}_wordpress` field group: body (`rte`, rendered HTML with media URLs rewritten; `mason` when Mason is installed, see below), `wp_raw` (hidden textarea with the original block/shortcode source), excerpt, featured image, parent (hierarchical types) — each only when the bundle has data for it |
 | Taxonomy | Category group (hierarchy kept). A term's image (bundle 1.2 from WordPress 0.6.0: WooCommerce product category thumbnails) becomes the category's own image, `{category_image}`; a term without one leaves an image set in EE as it is |
 | ACF / SCF field group | Field group with the same title |
 | ACF field types | see `Plan/FieldTypeMap.php`: groups and links flatten into fields, repeaters become Grid, flexible content becomes Fluid with one field group per layout, galleries become File Grid; anything EE cannot nest is kept as JSON and reported |
@@ -84,6 +84,18 @@ entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 | SEO without an SEO plugin value | `seo.fallbacks` (default: the sources present, e.g. `hostinger`): another plugin's per-entry title and description are used where the SEO plugin stored none for the entry. Never its robots/noindex settings |
 | Users | `match-or-assign` (default): match members by email, else assign to a fallback member. `match-or-create`: create members with an unusable random password and no email |
 | Media | Copied from `--media-from` into a new upload destination, keeping year/month subfolders; sha256 verified |
+
+**Mason.** With Bison Digital's Mason add-on installed, the plan puts post bodies into Mason
+fields (`content.body_editor: "mason"`; the plan screen can switch back to `rte`). Each body
+becomes a Mason document that editors can change block by block: paragraphs, headings, lists,
+quotes, code, tables, images and inline formatting and links. Embedded videos, audio and iframes
+become an **Embed (from WordPress)** brick, which Caravan creates. Images point at the imported
+files by URL (site-relative when the files are served from this site), because a Mason document
+cannot hold EE file tags. Some things a Mason document cannot hold: forms, scripts and SVG are
+left out, and links on images are dropped. The report counts each, and the HTML as exported is
+still in the hidden `{channel}_wp_raw` / `{channel}_builder_html` fields. Templates output the
+body with the same `{field}` tag. Undo deletes the Embed brick, unless a Mason field Caravan
+did not create still offers it.
 
 **Structure.** With a 1.1 bundle and Structure installed, pages go into Structure's tree through
 Structure's own code: the WordPress front page becomes Structure's home (`/`), then the main

@@ -20,7 +20,29 @@ final class Plan
 
     public function __construct(array $data)
     {
-        $this->data = $data;
+        $this->data = self::applyBodyEditor($data);
+    }
+
+    /**
+     * content.body_editor ("rte" or "mason") decides the type of every body field (a spec whose
+     * source is the post's content), so the plan has one place to choose it. Other fields keep
+     * their own type.
+     */
+    private static function applyBodyEditor(array $data): array
+    {
+        $editor = $data['content']['body_editor'] ?? null;
+        if (! in_array($editor, ['rte', 'mason'], true)) {
+            return $data;
+        }
+        foreach ($data['field_groups'] ?? [] as $g => $group) {
+            foreach ($group['fields'] ?? [] as $f => $spec) {
+                if (($spec['source']['core'] ?? null) === 'content' && in_array($spec['type'] ?? null, ['rte', 'mason'], true)) {
+                    $data['field_groups'][$g]['fields'][$f]['type'] = $editor;
+                }
+            }
+        }
+
+        return $data;
     }
 
     public static function defaultPath(string $bundlePath): string
@@ -215,7 +237,7 @@ final class Plan
     /** A content.* setting, with the default a plan written before it existed gets. */
     public function contentSetting(string $key): string
     {
-        $defaults = ['builder_html' => 'clean', 'links' => 'rewrite', 'forms' => 'keep'];
+        $defaults = ['builder_html' => 'clean', 'links' => 'rewrite', 'forms' => 'keep', 'body_editor' => 'rte'];
 
         return (string) ($this->data['content'][$key] ?? $defaults[$key] ?? '');
     }
@@ -289,6 +311,11 @@ final class Plan
         }
         if (! in_array($content['forms'] ?? 'keep', ['keep', 'remove'], true)) {
             $problems[] = 'content.forms must be keep or remove';
+        }
+        if (! in_array($content['body_editor'] ?? 'rte', ['rte', 'mason'], true)) {
+            $problems[] = 'content.body_editor must be rte or mason';
+        } elseif (($content['body_editor'] ?? 'rte') === 'mason' && ! \BisonDigital\Caravan\Import\Mason::installed()) {
+            $problems[] = 'content.body_editor is mason, but the Mason add-on is not installed: install it or choose rte';
         }
         foreach ((array) ($this->data['seo']['fallbacks'] ?? []) as $source) {
             if (! isset(\BisonDigital\Caravan\Import\SeoImporter::FALLBACKS[$source])) {

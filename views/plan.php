@@ -290,6 +290,12 @@ $exists = '<span class="cv-badge cv-badge--updated"><i class="fal fa-link fa-fw"
                                         <label class="checkbox-label"><input type="radio" name="content_builder_html" value="<?= $opt ?>" <?= ($content['builder_html'] ?? 'clean') === $opt ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_builder_html_' . $opt) ?></div></label>
                                     <?php endforeach; ?></fieldset>
                                 <?php endif; ?>
+                                <?php if (\BisonDigital\Caravan\Import\Mason::installed() || ($content['body_editor'] ?? 'rte') === 'mason') : ?>
+                                    <fieldset class="cv-option-group"><legend><?= lang('caravan_body_editor') ?></legend>
+                                    <?php foreach (['mason', 'rte'] as $opt) : ?>
+                                        <label class="checkbox-label"><input type="radio" name="content_body_editor" value="<?= $opt ?>" <?= ($content['body_editor'] ?? 'rte') === $opt ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_body_editor_' . $opt) ?></div></label>
+                                    <?php endforeach; ?></fieldset>
+                                <?php endif; ?>
                                 <fieldset class="cv-option-group"><legend><?= lang('caravan_links') ?></legend>
                                 <?php foreach (['rewrite', 'keep'] as $opt) : ?>
                                     <label class="checkbox-label"><input type="radio" name="content_links" value="<?= $opt ?>" <?= ($content['links'] ?? 'rewrite') === $opt ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_links_' . $opt) ?></div></label>

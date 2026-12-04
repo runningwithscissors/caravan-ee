@@ -98,6 +98,51 @@ final class LinkRewriter
     }
 
     /**
+     * The same rewrite for a Mason document: every link mark's href, resolved as rewrite()
+     * resolves an <a>. A link that maps to a file ({file:ID:url}) gets the file's URL, since a
+     * Mason document cannot hold EE tags. One link split across differently formatted text
+     * counts once.
+     *
+     * @param callable(int): ?string $fileUrl
+     */
+    public function rewriteMason(array $doc, callable $fileUrl): array
+    {
+        $prev = null;
+        $walk = function (array $node) use (&$walk, &$prev, $fileUrl): array {
+            foreach ($node['marks'] ?? [] as $i => $mark) {
+                if (($mark['type'] ?? '') !== 'link' || trim((string) ($mark['attrs']['href'] ?? '')) === '') {
+                    continue;
+                }
+                $href = trim((string) $mark['attrs']['href']);
+                $first = $href !== $prev;
+                $prev = $href;
+                [$new, $reason] = $this->resolve($href);
+                if ($new !== null && $new !== $href) {
+                    $isFile = (bool) preg_match('/^\{file:(\d+):url\}$/', $new, $m);
+                    $url = $isFile ? $fileUrl((int) $m[1]) : $new;
+                    if ($url !== null) {
+                        $node['marks'][$i]['attrs']['href'] = $url;
+                        $prev = $url;
+                        $first && $this->ctx->report->count('content', $isFile ? 'attachment-page links pointed at their files' : 'links to the old site rewritten');
+                    }
+                } elseif ($new === null && $reason !== null && $first) {
+                    $this->ctx->report->note('Links to the old site left unchanged', $this->absolute($href) . " ({$reason})");
+                }
+            }
+            if (! isset($node['marks']) && ($node['type'] ?? '') !== 'text') {
+                $prev = null; // a new block: the next link is a new one
+            }
+            foreach ($node['content'] ?? [] as $k => $child) {
+                $node['content'][$k] = $walk($child);
+            }
+
+            return $node;
+        };
+
+        return $walk($doc);
+    }
+
+    /**
      * @return array{0: ?string, 1: ?string} [new href, null] when it maps; [null, reason] when
      *   it is a link to the old site that stays; [null, null] when it is not one.
      */
