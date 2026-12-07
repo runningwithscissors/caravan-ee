@@ -1,5 +1,8 @@
 # Fixtures
 
+`caravan-fixture-1.3.zip` is the same site exported by Caravan for WordPress 12acfe4 (format 1.3,
+with each entry's blocks, `--no-pii`), for the Mason bricks check (suite 8e).
+
 `caravan-fixture.zip` is a Caravan for WordPress 0.3.0 bundle (format 1.1) of the WordPress dev site (~/ddev/wordpress-test), exported
 with `--no-pii` so it holds no email or IP addresses. `caravan-fixture-1.0.zip` is the earlier
 0.2.0 export (format 1.0), kept to check that 1.0 bundles still import as before:

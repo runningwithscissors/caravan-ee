@@ -38,7 +38,9 @@ final class StructureApplier
         $specs = $this->ctx->plan->fieldSpecs();
         foreach ($specs as $item) {
             if ($item['spec']['type'] === 'mason' && \BisonDigital\Caravan\Plan\Plan::imports($item['spec'])) {
-                Mason::ensureEmbedBrick($this->ctx); // before the fields that offer it
+                foreach (Mason::handles() as $handle) {
+                    Mason::ensureBrick($this->ctx, $handle); // before the fields that offer them
+                }
                 break;
             }
         }

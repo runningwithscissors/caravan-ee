@@ -108,7 +108,8 @@ final class LinkRewriter
     public function rewriteMason(array $doc, callable $fileUrl): array
     {
         $prev = null;
-        $walk = function (array $node) use (&$walk, &$prev, $fileUrl): array {
+        $values = null;
+        $walk = function (array $node) use (&$walk, &$prev, &$values, $fileUrl): array {
             foreach ($node['marks'] ?? [] as $i => $mark) {
                 if (($mark['type'] ?? '') !== 'link' || trim((string) ($mark['attrs']['href'] ?? '')) === '') {
                     continue;
@@ -135,8 +136,36 @@ final class LinkRewriter
             foreach ($node['content'] ?? [] as $k => $child) {
                 $node['content'][$k] = $walk($child);
             }
+            if (($node['type'] ?? '') === 'masonBrick' && is_array($node['attrs']['values'] ?? null)) {
+                $node['attrs']['values'] = $values($node['attrs']['values']);
+            }
 
             return $node;
+        };
+        // A brick's values (MasonBlocks): rich text documents and link values, in Grid rows too.
+        $values = function (array $vals) use (&$values, $walk, $fileUrl): array {
+            foreach ($vals as $k => $v) {
+                if (! is_array($v)) {
+                    continue;
+                }
+                if (($v['type'] ?? null) === 'doc') {
+                    $vals[$k] = $walk($v);
+                } elseif (array_key_exists('url', $v) && array_key_exists('text', $v) && is_string($v['url']) && trim($v['url']) !== '') {
+                    // A link to an imported file (made a file tag in the conversion pass) gets its URL.
+                    $new = preg_match('/^\{file:\d+:url\}$/', trim($v['url'])) ? trim($v['url']) : $this->resolve(trim($v['url']))[0];
+                    if ($new !== null && $new !== $v['url']) {
+                        $url = preg_match('/^\{file:(\d+):url\}$/', $new, $m) ? $fileUrl((int) $m[1]) : $new;
+                        if ($url !== null) {
+                            $vals[$k]['url'] = $url;
+                            $this->ctx->report->count('content', 'links to the old site rewritten');
+                        }
+                    }
+                } else {
+                    $vals[$k] = $values($v);
+                }
+            }
+
+            return $vals;
         };
 
         return $walk($doc);

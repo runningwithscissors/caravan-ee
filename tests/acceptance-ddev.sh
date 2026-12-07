@@ -207,6 +207,46 @@ else
   r SKIP "Mason bodies" "Mason is not installed"
 fi
 
+# 8e. Mason bricks from blocks (bundle 1.3: content.blocks) ----------------------------------------
+# The 1.3 fixture is the same WordPress site exported with each entry's blocks. Galleries, columns,
+# covers, media and text, buttons and file downloads become Caravan's bricks (created with the
+# Mason field, which offers them); their files stay EE file tags, their rich text is a Mason
+# document, links inside them are rewritten; the pages render (three pages carry the Gallery,
+# Column Blocks and Common Blocks posts' blocks: posts have no address on the test site); undo
+# removes the bricks.
+B13=system/user/addons/caravan/tests/fixtures/caravan-fixture-1.3.zip
+if [[ "$(q "SELECT COUNT(*) FROM exp_modules WHERE module_name='Mason'")" == 1 ]]; then
+  ee caravan:undo --force >/dev/null
+  x php $A/tests/acceptance/checks.php variant-blocks $C/$B13 $T/blocks13 >/dev/null
+  ee caravan:plan $T/blocks13 --plan=$T/plan-m13.json >/dev/null
+  bimp=$(ee caravan:import $T/blocks13 --plan=$T/plan-m13.json --media-from=$MEDIA)
+  bricks=$(q "SELECT GROUP_CONCAT(b.handle ORDER BY b.handle) FROM exp_mason_bricks b JOIN exp_caravan_ids i ON i.ee_id=b.brick_id AND i.kind='mason_brick'")
+  offered=$(x php $A/tests/acceptance/checks.php mason-offers caravan_gallery)
+  x "php $A/tests/acceptance/dump-entries.php > $T/dump-m13.json"
+  bstats=$(x php $A/tests/acceptance/checks.php mason-blocks $T/dump-m13.json wordpress-test.ddev.site)
+  bp() { echo "$bstats" | sed -n "s/.*\"$1\":\([0-9]*\).*/\1/p"; }
+  curl -sk -o /dev/null "$U/lorem-ipsum/"
+  bpage=$(curl -sk "$U/lorem-ipsum/" | tr -d '\n')
+  bgal=$(echo "$bpage" | grep -o 'class="caravan-gallery"' | wc -l | tr -d ' ')
+  bimg=$(echo "$bpage" | grep -o 'caravan-gallery__item[^>]*><img src="[^"]*/uploads/' | wc -l | tr -d ' ')
+  cpage=$(curl -sk "$U/about/page-with-comments-disabled/" | tr -d '\n')
+  bcol=$(echo "$cpage" | grep -o 'class="caravan-column"' | wc -l | tr -d ' ')
+  opage=$(curl -sk "$U/about/page-image-alignment/" | tr -d '\n')
+  bcov=$(echo "$opage" | grep -o 'class="caravan-cover"[^>]*background:url(.https://[^)]*/uploads/' | wc -l | tr -d ' ')
+  bfile=$(echo "$opage" | grep -o '<p class="caravan-file"><a href="https://[^"]*/uploads/[^"]*" download>[^<]' | wc -l | tr -d ' ')
+  bleak=$(echo "$bpage$cpage$opage" | grep -o '{brick:\|{if \|{file:[0-9]' | wc -l | tr -d ' ')
+  ee caravan:undo --force >/dev/null
+  bleft=$(q "SELECT COUNT(*) FROM exp_mason_bricks")
+  [[ "$bricks" == "caravan_buttons,caravan_columns,caravan_cover,caravan_embed,caravan_file,caravan_gallery,caravan_media_text" && "$offered" -ge 1 \
+     && "$(bp bad_values)" == 0 && "$(bp stray_tags)" == 0 && "$(bp uploads)" == 0 && "$(bp old_links)" == 0 && "$(bp rows)" -ge 10 \
+     && "$(bp caravan_gallery)" -ge 1 && "$(bp caravan_columns)" -ge 1 \
+     && "$bgal" -ge 1 && "$bimg" -ge 2 && "$bcol" -ge 2 && "$bcov" -ge 1 && "$bfile" -ge 1 && "$bleak" == 0 && "$bimp" == *"WordPress blocks as Mason bricks"* && "$bleft" == 0 ]] \
+    && r PASS "Mason bricks from blocks: galleries, columns, covers, media and text, buttons and files as Caravan bricks (file tags as values, rich text as documents, links rewritten); pages render them; undo removes the bricks" "$bstats; gallery page: $bgal galleries, $bimg images; columns page: $bcol columns; common blocks page: $bcov covers with images, $bfile file links; template tags left: $bleak; after undo: $bleft bricks" \
+    || r FAIL "Mason bricks from blocks" "bricks=$bricks offered=$offered $bstats gal=$bgal img=$bimg col=$bcol cov=$bcov file=$bfile leak=$bleak left=$bleft | $(echo "$bimp" | grep -E 'Content|rror|Mason' | head -5)"
+else
+  r SKIP "Mason bricks from blocks" "Mason is not installed"
+fi
+
 # 8d. PageCraft layouts (content.builder_layout "pagecraft", the default when PageCraft is installed)
 # Two pages in the builder variant were built with Elementor. Their layout goes into a PageCraft
 # field as native sections, one per builder section; images keep EE file tags, links are
@@ -235,6 +275,30 @@ if [[ "$(q "SELECT COUNT(*) FROM exp_modules WHERE module_name='Page_craft'")" =
     || r FAIL "PageCraft layouts" "layout=$layout field=$pf filled=$pfilled sections=$psect tags=$ptags plain-has-section=$([[ "$pplain" == *is-section* ]] && echo y) left=$pleft | $(echo "$pimp" | grep -E 'Content|rror') | $pagain"
 else
   r SKIP "PageCraft layouts" "PageCraft is not installed"
+fi
+
+# 8f. PageCraft layouts from the builder's layout tree (bundle 1.3: content.layout) --------------
+# The lorem-ipsum page is the exporter's synthetic Elementor page: a section of two columns
+# (40.5% and 50%) on a colour, and a container (#cta) of two columns on a global colour with a
+# background image. They keep their columns, widths, backgrounds, padding and content width.
+if [[ "$(q "SELECT COUNT(*) FROM exp_modules WHERE module_name='Page_craft'")" == 1 ]]; then
+  ee caravan:undo --force >/dev/null
+  x php $A/tests/acceptance/checks.php variant-layout $C/$B13 $T/layout13 >/dev/null
+  ee caravan:plan $T/layout13 --plan=$T/plan-l13.json >/dev/null
+  rte $T/plan-l13.json
+  limp=$(ee caravan:import $T/layout13 --plan=$T/plan-l13.json --media-from=$MEDIA)
+  curl -sk -o /dev/null "$U/lorem-ipsum/"
+  lpage=$(curl -sk "$U/lorem-ipsum/" | tr -d '\n')
+  lcols=$(echo "$lpage" | grep -o 'class="column" style="width: [0-9.]*%' | sed 's/.*width: //' | tr '\n' ' ')
+  lsect=$(echo "$lpage" | grep -o 'class="is-section is-box is-section-auto"' | wc -l | tr -d ' ')
+  lbg=$(echo "$lpage" | grep -o 'is-overlay" style="background-color: #123456;"\|is-overlay" style="background-color: #2E7D32;"><div class="is-overlay-bg" style="background-image: url(&quot;https://[^&]*/uploads/' | wc -l | tr -d ' ')
+  lmisc=$(echo "$lpage" | grep -o 'id="cta"\|is-content-980\|is-content-800\|padding: 40px 0 40px 0;\|href="/sample-page\|Hello columns\|Second column' | sort -u | wc -l | tr -d ' ')
+  lleft=$(echo "$lpage" | grep -o 'elementor-\|data-id=\|{file:' | wc -l | tr -d ' ')
+  [[ "$lcols" == "40.5% 50% 50% 50% " && "$lsect" == 2 && "$lbg" == 2 && "$lmisc" == 7 && "$lleft" == 0 && "$limp" == *"PageCraft columns"* ]] \
+    && r PASS "PageCraft from the layout tree: sections keep their columns and widths, backgrounds (colour, global colour, image as a file), padding, content width and ids; widgets cleaned, links rewritten" "column widths $lcols; sections $lsect; backgrounds $lbg; ids/widths/padding/links/text $lmisc of 7; builder markup or tags left: $lleft" \
+    || r FAIL "PageCraft from the layout tree" "cols=$lcols sections=$lsect bg=$lbg misc=$lmisc left=$lleft | $(echo "$limp" | grep -E 'Content|rror' | head -3)"
+else
+  r SKIP "PageCraft from the layout tree" "PageCraft is not installed"
 fi
 
 # 9. Resume ---------------------------------------------------------------------------------

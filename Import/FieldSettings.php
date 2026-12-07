@@ -76,8 +76,8 @@ final class FieldSettings
                 return ['upload_directory_id' => (int) $resolve('upload_dir', 'uploads'), 'editor_height' => 700, 'allowed_packs' => '', 'allowed_categories' => '', 'framework' => '', 'field_fmt' => 'none'];
 
             case 'mason':
-                // Rich text and bricks, the full toolbar, and the brick embedded players become.
-                return ['mason_mode' => 'rt_blocks', 'mason_toolbar' => 'full', 'mason_tools' => [], 'mason_bricks' => [MasonDoc::EMBED_BRICK], 'mason_min_height' => 300, 'field_fmt' => 'none'];
+                // Rich text and bricks, the full toolbar, and Caravan's bricks (embeds, galleries, columns…).
+                return ['mason_mode' => 'rt_blocks', 'mason_toolbar' => 'full', 'mason_tools' => [], 'mason_bricks' => Mason::handles(), 'mason_min_height' => 300, 'field_fmt' => 'none'];
 
             case 'url':
                 return ['allowed_url_schemes' => ['http://', 'https://', '//', 'mailto:', 'tel:', '/'], 'url_scheme_placeholder' => '//'];

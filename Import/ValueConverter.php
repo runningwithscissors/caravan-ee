@@ -68,7 +68,82 @@ final class ValueConverter
     {
         $html = $this->rewriter->rewrite($html, $field);
         $this->masonDoc ??= new MasonDoc(Mason::fileUrls());
-        $r = $this->masonDoc->convert($html);
+
+        return $this->masonValue($this->masonDoc->convert($html), $field);
+    }
+
+    /**
+     * A body's blocks (bundle 1.3) → a Mason document with layout blocks as bricks (MasonBlocks):
+     * each block's HTML prepared as a whole body is, bricks created on first use.
+     */
+    public function masonBlocks(array $blocks, string $field): string
+    {
+        $this->masonDoc ??= new MasonDoc(Mason::fileUrls());
+        $removeForms = $this->ctx->plan->contentSetting('forms') === 'remove';
+        $converter = new MasonBlocks(
+            $this->masonDoc,
+            function (string $html) use ($field, $removeForms): string {
+                if ($removeForms) {
+                    [$html, $removed] = Forms::remove($html);
+                    $removed && $this->ctx->report->count('content', 'forms removed', $removed);
+                }
+
+                return $this->rewriter->rewrite($html, $field);
+            },
+            function (int $mediaId): ?string {
+                $id = $mediaId > 0 ? $this->ctx->map->eeId('media', (string) $mediaId) : null;
+
+                return $id ? '{file:' . $id . ':url}' : null;
+            },
+            fn (string $handle) => Mason::ensureBrick($this->ctx, $handle)
+        );
+        $r = $converter->convert($blocks);
+        foreach ($r['stats']['bricks'] as $handle => $n) {
+            $this->ctx->report->count('content', 'WordPress blocks as Mason bricks', $n);
+            $this->ctx->report->count('Mason bricks', $handle, $n);
+        }
+        $r['stats']['media_missing'] && $this->ctx->report->note('unresolved references', 'media in ' . $field, $r['stats']['media_missing']);
+        $r['stats']['embeds_in_text'] && $this->ctx->report->note('Mason', 'embeds inside columns or covers kept as links (rich text cannot hold a player)', $r['stats']['embeds_in_text']);
+
+        return $this->masonValue($r, $field);
+    }
+
+    /**
+     * A builder entry's layout tree (bundle 1.3) → PageCraft sections with the page's columns,
+     * backgrounds and spacing (PageCraftLayout). Each widget's HTML is cleaned as a whole page is.
+     */
+    private function pageCraftLayout(array $layout, string $builder, string $field): string
+    {
+        $removeForms = $this->ctx->plan->contentSetting('forms') === 'remove';
+        $converter = new PageCraftLayout(
+            function (string $html) use ($builder, $field, $removeForms): string {
+                $html = BuilderHtml::clean($html, $builder)['html'];
+                if ($removeForms) {
+                    $html = Forms::remove($html)[0];
+                }
+
+                return $this->rewriter->rewrite($html, $field);
+            },
+            function (int $mediaId): ?string {
+                $id = $mediaId > 0 ? $this->ctx->map->eeId('media', (string) $mediaId) : null;
+
+                return $id ? '{file:' . $id . ':url}' : null;
+            }
+        );
+        $r = $converter->convert((array) $layout['nodes']);
+        if (! $r['sections']) {
+            return '';
+        }
+        $this->ctx->report->count('content', 'page-builder layouts as PageCraft sections');
+        $this->ctx->report->count('content', 'PageCraft sections', $r['sections']);
+        $r['columns'] && $this->ctx->report->count('content', 'PageCraft columns', $r['columns']);
+        $r['backgrounds'] && $this->ctx->report->count('content', 'PageCraft section backgrounds', $r['backgrounds']);
+
+        return PageCraft::value($r['html']);
+    }
+
+    private function masonValue(array $r, string $field): string
+    {
         $s = $r['stats'];
         $this->ctx->report->count('content', 'Mason bodies');
         $s['embeds'] && $this->ctx->report->count('content', 'embeds as Mason Embed bricks', $s['embeds']);
@@ -166,7 +241,11 @@ final class ValueConverter
                         }
                     }
 
-                    return ['type' => 'wysiwyg', 'value' => $html];
+                    // Bundle 1.3: the blocks it rendered from, for a Mason body (MasonBlocks).
+                    $blocks = $field === 'rendered' && self::builder($context) === null && is_array($context['content']['blocks'] ?? null)
+                        ? $context['content']['blocks'] : null;
+
+                    return ['type' => 'wysiwyg', 'value' => $html, 'blocks' => $blocks];
                 case 'content_layout':
                     // A builder entry's layout: its HTML cleaned (whatever builder_html does to the
                     // body), for PageCraftDoc. Entries not built with a page builder have none.
@@ -179,8 +258,11 @@ final class ValueConverter
                     if ($this->ctx->plan->contentSetting('forms') === 'remove') {
                         $html = Forms::remove($html)[0];
                     }
+                    // Bundle 1.3: the builder's own layout tree, for PageCraftLayout.
+                    $layout = is_array($context['content']['layout']['nodes'] ?? null) && $context['content']['layout']['nodes']
+                        ? $context['content']['layout'] : null;
 
-                    return ['type' => 'wysiwyg', 'value' => $html];
+                    return ['type' => 'wysiwyg', 'value' => $html, 'layout' => $layout, 'builder' => $builder];
                 case 'content_builder':
                     return ['type' => 'textarea', 'value' => self::builder($context) !== null ? ($context['content']['rendered'] ?? null) : null];
                 case 'content_raw':
@@ -283,9 +365,16 @@ final class ValueConverter
                 return is_string($value) ? $this->rewriter->rewrite($value, $spec['name']) : '';
 
             case 'mason':
+                if (is_array($node) && ! empty($node['blocks'])) {
+                    return $this->masonBlocks($node['blocks'], $spec['name']);
+                }
+
                 return is_string($value) ? $this->mason($value, $spec['name']) : '';
 
             case 'page_craft':
+                if (is_array($node) && ! empty($node['layout'])) {
+                    return $this->pageCraftLayout($node['layout'], (string) $node['builder'], $spec['name']);
+                }
                 if (! is_string($value) || trim($value) === '') {
                     return '';
                 }

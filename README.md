@@ -94,8 +94,26 @@ files by URL (site-relative when the files are served from this site), because a
 cannot hold EE file tags. Some things a Mason document cannot hold: forms, scripts and SVG are
 left out, and links on images are dropped. The report counts each, and the HTML as exported is
 still in the hidden `{channel}_wp_raw` / `{channel}_builder_html` fields. Templates output the
-body with the same `{field}` tag. Undo deletes the Embed brick, unless a Mason field Caravan
-did not create still offers it.
+body with the same `{field}` tag.
+
+From bundle format 1.3 (Caravan for WordPress 0.6.0), which carries each entry's blocks, blocks
+that are layouts or sets of things become bricks an editor can change field by field:
+
+| WordPress block | Brick (created by Caravan) | Fields |
+|---|---|---|
+| Gallery | Gallery (from WordPress) | Images (Grid: image, caption), columns |
+| Columns | Columns (from WordPress) | Columns (Grid: width, rich text) |
+| Cover | Cover (from WordPress) | Background image, overlay colour and strength, minimum height, rich text |
+| Media & Text | Media and text (from WordPress) | Image or video, side, width, rich text |
+| Buttons | Buttons (from WordPress) | Buttons (Grid: link, filled or outline) |
+| File | File download (from WordPress) | File, label |
+
+Their images and files are EE file tags (a brick's file field resolves them), so they follow
+the files. Groups, rows, stacks and synced patterns are unwrapped: their blocks take their place.
+Everything else becomes rich text as above. Each brick's partial lays it out with inline styles
+until the site styles its `caravan-*` classes. Caravan creates all seven bricks with the Mason
+fields, which offer them, so editors can use them in new posts too. Undo deletes them, unless a
+Mason field Caravan did not create still offers one.
 
 **PageCraft.** With Bison Digital's PageCraft add-on installed, a channel with page-builder
 entries (Elementor, Divi, Beaver Builder…) also gets a **layout** field (`{channel}_layout`, a
@@ -103,8 +121,14 @@ PageCraft field; `content.builder_layout: "pagecraft"`, or `"none"` on the plan 
 builder entry's layout goes into it as native PageCraft sections, one per section of the builder
 page (its id kept, so in-page links still land); content outside any section is split at its
 `h1` / `h2` headings. Text, headings, images, links and lists are editable in PageCraft. Images
-keep EE file tags, and links to imported entries are rewritten. Columns, backgrounds and spacing
-are not carried over yet. The body is still imported, for search and listings. The starter
+keep EE file tags, and links to imported entries are rewritten. From bundle format 1.3 (Caravan
+for WordPress 0.6.0), an Elementor page's layout comes from Elementor's own layout data instead:
+each top-level section or container becomes a section with its background (colour, including
+the site's global colours, and image, as an EE file), padding and content width, and its
+columns keep their widths (`width: N%` on ContentBox columns, as PageCraft's resizer writes).
+Containers stacked inside a section become rows one after another; rows nested inside a column
+are flattened into it. Each widget's own HTML is cleaned as a page-builder page is. Other
+builders, and older bundles, keep the sections-only import. The body is still imported, for search and listings. The starter
 templates show the layout when an entry has one and the body otherwise
 (`{if page_layout}{page_layout}{if:else}{page_body}{/if}`). Undo removes the field with the
 others.

@@ -589,6 +589,156 @@ switch ($cmd) {
         echo json_encode($t), "\n";
         break;
 
+    case 'mason-offers':
+        // How many Mason fields offer brick $a (field settings are serialized and base64-encoded).
+        $db = new mysqli('db', 'db', 'db', 'db');
+        $n = 0;
+        foreach ($db->query("SELECT field_settings FROM exp_channel_fields WHERE field_type = 'mason'") as $r) {
+            $set = @unserialize(base64_decode((string) $r['field_settings'])) ?: json_decode((string) $r['field_settings'], true);
+            $n += in_array($a, (array) ($set['mason_bricks'] ?? []), true) ? 1 : 0;
+        }
+        echo $n, "\n";
+        break;
+
+    case 'variant-blocks':
+        // A 1.3 bundle ($a) unpacked into $b with three pages given the blocks of the Gallery,
+        // Column Blocks and Common Blocks posts (posts have no page address on the test site).
+        @mkdir($b, 0777, true);
+        $z = new ZipArchive();
+        $z->open($a);
+        $z->extractTo($b);
+        $z->close();
+        $posts = [];
+        foreach (file("$b/content/post.ndjson") as $l) {
+            $r = json_decode($l, true);
+            $posts[$r['slug']] = $r['content'];
+        }
+        $pages = ['lorem-ipsum' => $posts['block-gallery'], 'page-with-comments-disabled' => $posts['column-blocks'], 'page-image-alignment' => $posts['block-category-common']];
+        $out = '';
+        foreach (file("$b/content/page.ndjson") as $l) {
+            $r = json_decode($l, true);
+            if (isset($pages[$r['slug']])) {
+                $r['content'] = $pages[$r['slug']];
+            }
+            $out .= json_encode($r, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        }
+        file_put_contents("$b/content/page.ndjson", $out);
+        $m = json_decode(file_get_contents("$b/manifest.json"), true);
+        $m['files']['content/page.ndjson'] = 'sha256:' . hash_file('sha256', "$b/content/page.ndjson");
+        file_put_contents("$b/manifest.json", json_encode($m));
+        echo "ok\n";
+        break;
+
+    case 'variant-layout':
+        // A 1.3 bundle ($a) unpacked into $b with the lorem-ipsum page built with Elementor:
+        // fixtures/builder/elementor-layout.{html,json} (the exporter's synthetic page: a section
+        // of two columns, a flexbox container with a background image), its background image an
+        // attachment in the bundle and its button linking to an imported page.
+        @mkdir($b, 0777, true);
+        $z = new ZipArchive();
+        $z->open($a);
+        $z->extractTo($b);
+        $z->close();
+        $media = json_decode(strtok(file_get_contents("$b/media.ndjson"), "\n"), true);
+        $fx = __DIR__ . '/../fixtures/builder';
+        $html = str_replace('href="/contact/"', 'href="https://wordpress-test.ddev.site/sample-page/"', file_get_contents("$fx/elementor-layout.html"));
+        $layout = json_decode(str_replace(['4242', '/contact/'], [(string) $media['id'], 'https://wordpress-test.ddev.site/sample-page/'], file_get_contents("$fx/elementor-layout.json")), true);
+        $out = '';
+        foreach (file("$b/content/page.ndjson") as $l) {
+            $r = json_decode($l, true);
+            if ($r['slug'] === 'lorem-ipsum') {
+                $r['content'] = array_merge($r['content'], ['format' => 'builder:elementor', 'rendered' => $html, 'blocks' => null, 'layout' => $layout]);
+            }
+            $out .= json_encode($r, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        }
+        file_put_contents("$b/content/page.ndjson", $out);
+        $m = json_decode(file_get_contents("$b/manifest.json"), true);
+        $m['files']['content/page.ndjson'] = 'sha256:' . hash_file('sha256', "$b/content/page.ndjson");
+        file_put_contents("$b/manifest.json", json_encode($m));
+        echo "ok\n";
+        break;
+
+    case 'mason-blocks':
+        // Mason bodies from a 1.3 bundle's blocks: bricks per type with well-formed values (file
+        // tags only as brick file values, rich text as documents), no old-site links or upload
+        // URLs anywhere, including inside bricks.
+        $d = json_decode(file_get_contents($a), true);
+        $t = ['bodies' => 0, 'bricks' => [], 'bad_values' => 0, 'stray_tags' => 0, 'uploads' => 0, 'old_links' => 0, 'rows' => 0];
+        $old = function (string $h) use ($b): bool {
+            return str_contains($h, $b) && ! preg_match('#://[^/]+/(\d{4}/\d{2}/(\d{2}/)?$|wp-admin/|wp-login\.php)#', $h);
+        };
+        // dump-entries.php shows {file:ID:url} as file:<name> (file:missing when the file is gone).
+        $isFile = fn ($v) => is_string($v) && preg_match('/^file:(?!missing$).+$/', $v);
+        $walk = function ($n) use (&$walk, &$t, $old, $isFile) {
+            foreach ($n['marks'] ?? [] as $m) {
+                ($m['type'] ?? '') === 'link' && $old((string) ($m['attrs']['href'] ?? '')) && $t['old_links']++;
+            }
+            if (($n['type'] ?? '') === 'masonBrick') {
+                $type = (string) ($n['attrs']['type'] ?? '');
+                $v = (array) ($n['attrs']['values'] ?? []);
+                $t['bricks'][$type] = ($t['bricks'][$type] ?? 0) + 1;
+                $docs = [];
+                switch ($type) {
+                    case 'caravan_gallery':
+                        foreach ((array) ($v['images'] ?? []) as $r) {
+                            $t['rows']++;
+                            $isFile($r['image'] ?? null) || $t['bad_values']++;
+                        }
+                        empty($v['images']) && $t['bad_values']++;
+                        break;
+                    case 'caravan_columns':
+                        foreach ((array) ($v['columns'] ?? []) as $r) {
+                            $t['rows']++;
+                            ($r['content']['type'] ?? '') === 'doc' ? $docs[] = $r['content'] : $t['bad_values']++;
+                        }
+                        break;
+                    case 'caravan_cover':
+                    case 'caravan_media_text':
+                        ($v['content']['type'] ?? '') === 'doc' ? $docs[] = $v['content'] : $t['bad_values']++;
+                        $img = $v['image'] ?? $v['media'] ?? '';
+                        $img === '' || $isFile($img) || $t['bad_values']++;
+                        break;
+                    case 'caravan_buttons':
+                        foreach ((array) ($v['buttons'] ?? []) as $r) {
+                            $t['rows']++;
+                            $u = (string) ($r['link']['url'] ?? '');
+                            ($r['link']['text'] ?? '') === '' && $t['bad_values']++;
+                            $old($u) && $t['old_links']++;
+                            str_contains($u, '{') && $t['bad_values']++;
+                        }
+                        break;
+                    case 'caravan_file':
+                        $isFile($v['file'] ?? null) || $t['bad_values']++;
+                        break;
+                }
+                foreach ($docs as $doc) {
+                    $walk($doc);
+                }
+
+                return;
+            }
+            foreach ($n['content'] ?? [] as $c) {
+                $walk($c);
+            }
+        };
+        foreach ($d as $e) {
+            foreach ($e['fields'] as $f => $v) {
+                if (! is_string($v) || ! str_ends_with($f, '_body') || $v === '') {
+                    continue;
+                }
+                $t['bodies']++;
+                $doc = json_decode($v, true);
+                // File tags belong only in brick file values: take those out, then count the rest.
+                $rest = preg_replace('/"(image|media|file)":"file:[^"]*"/', '', $v);
+                $t['stray_tags'] += preg_match_all('/"file:[^"]*"|\{file:\d+:url\}|\{filedir_\d+\}/', $rest);
+                $t['uploads'] += substr_count($v, '/wp-content/uploads/');
+                is_array($doc) && $walk($doc);
+            }
+        }
+        ksort($t['bricks']);
+        echo json_encode($t), "\n";
+        break;
+
     case 'content':
         $d = json_decode(file_get_contents($a), true);
         $n = $tags = 0;

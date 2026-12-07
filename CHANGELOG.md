@@ -19,6 +19,16 @@
   Bodies become editable Mason blocks, with images at the imported files' URLs, links to imported
   entries rewritten, and embeds as an Embed brick that Caravan creates and undo removes. What a
   Mason document cannot hold (forms, scripts, linked images) is counted in the report.
+- PageCraft layouts from Elementor's layout data: with a format 1.3 bundle, Elementor pages keep
+  their columns and widths, section backgrounds (colours, global colours, images as EE files),
+  padding and content width as native PageCraft sections, rows and columns. Older bundles and
+  other builders keep one section per builder section.
+- Mason bricks from blocks: bundles from Caravan for WordPress 0.6.0 (format 1.3) carry each
+  entry's blocks, and galleries, columns, covers, media and text, buttons and file downloads
+  become bricks (Gallery, Columns, Cover, Media and text, Buttons, File download, "from
+  WordPress"), with file tags as their files and rich text inside. Groups and synced patterns
+  are unwrapped. Links inside bricks are rewritten. Mason fields offer all of Caravan's bricks,
+  and the report counts the bricks by type.
 
 ## 0.6.0 (2026-12-02)
 

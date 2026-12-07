@@ -1,0 +1,192 @@
+{
+    "builder": "elementor",
+    "version": "3.25.0",
+    "nodes": [
+        {
+            "kind": "container",
+            "id": "s1",
+            "element": "section",
+            "html_id": null,
+            "classes": null,
+            "direction": "row",
+            "wrap": false,
+            "boxed": true,
+            "max_width": {
+                "size": 1000,
+                "unit": "px"
+            },
+            "width": null,
+            "gap": {
+                "size": 20,
+                "unit": "px"
+            },
+            "padding": {
+                "top": 40,
+                "right": 0,
+                "bottom": 40,
+                "left": 0,
+                "unit": "px"
+            },
+            "background": {
+                "color": "#123456",
+                "image": null,
+                "image_url": null,
+                "position": null,
+                "size": null
+            },
+            "children": [
+                {
+                    "kind": "container",
+                    "id": "c1",
+                    "element": "column",
+                    "html_id": null,
+                    "classes": null,
+                    "direction": "column",
+                    "wrap": false,
+                    "boxed": null,
+                    "max_width": null,
+                    "width": {
+                        "size": 40.5,
+                        "unit": "%"
+                    },
+                    "gap": null,
+                    "padding": null,
+                    "background": null,
+                    "children": [
+                        {
+                            "kind": "widget",
+                            "id": "w1",
+                            "element": "widget",
+                            "widget": "heading",
+                            "html_id": null,
+                            "classes": null,
+                            "rendered": "<h2 class=\"elementor-heading-title elementor-size-default\">Hello columns</h2>"
+                        }
+                    ]
+                },
+                {
+                    "kind": "container",
+                    "id": "c2",
+                    "element": "column",
+                    "html_id": null,
+                    "classes": null,
+                    "direction": "column",
+                    "wrap": false,
+                    "boxed": null,
+                    "max_width": null,
+                    "width": {
+                        "size": 50,
+                        "unit": "%"
+                    },
+                    "gap": null,
+                    "padding": null,
+                    "background": null,
+                    "children": [
+                        {
+                            "kind": "widget",
+                            "id": "w2",
+                            "element": "widget",
+                            "widget": "text-editor",
+                            "html_id": null,
+                            "classes": null,
+                            "rendered": "<p>Second column</p>"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "kind": "container",
+            "id": "k1",
+            "element": "container",
+            "html_id": "cta",
+            "classes": "cta-band",
+            "direction": "row",
+            "wrap": true,
+            "boxed": true,
+            "max_width": {
+                "size": 800,
+                "unit": "px"
+            },
+            "width": null,
+            "gap": {
+                "size": 24,
+                "unit": "px"
+            },
+            "padding": null,
+            "background": {
+                "color": "#2E7D32",
+                "image": 4242,
+                "image_url": "https://example.test/wp-content/uploads/bg.jpg",
+                "position": "center center",
+                "size": "cover"
+            },
+            "children": [
+                {
+                    "kind": "container",
+                    "id": "k2",
+                    "element": "container",
+                    "html_id": null,
+                    "classes": null,
+                    "direction": "column",
+                    "wrap": false,
+                    "boxed": false,
+                    "max_width": null,
+                    "width": {
+                        "size": "calc(50% - 12px)",
+                        "unit": "custom"
+                    },
+                    "gap": null,
+                    "padding": null,
+                    "background": null,
+                    "children": [
+                        {
+                            "kind": "widget",
+                            "id": "w3",
+                            "element": "widget",
+                            "widget": "button",
+                            "html_id": "call",
+                            "classes": null,
+                            "rendered": "<div class=\"elementor-button-wrapper\"><a class=\"elementor-button elementor-button-link elementor-size-sm\" href=\"/contact/\"><span class=\"elementor-button-content-wrapper\"><span class=\"elementor-button-text\">Call us</span></span></a></div>"
+                        }
+                    ]
+                },
+                {
+                    "kind": "container",
+                    "id": "k3",
+                    "element": "container",
+                    "html_id": null,
+                    "classes": null,
+                    "direction": "column",
+                    "wrap": false,
+                    "boxed": false,
+                    "max_width": null,
+                    "width": null,
+                    "gap": null,
+                    "padding": null,
+                    "background": null,
+                    "children": [
+                        {
+                            "kind": "widget",
+                            "id": "w4",
+                            "element": "widget",
+                            "widget": "image",
+                            "html_id": null,
+                            "classes": null,
+                            "rendered": "<img src=\"https://example.test/wp-content/uploads/a.jpg\" alt=\"A garden\" width=\"800\" height=\"600\">"
+                        },
+                        {
+                            "kind": "widget",
+                            "id": "w5",
+                            "element": "widget",
+                            "widget": "hidden-widget",
+                            "html_id": null,
+                            "classes": null,
+                            "rendered": null
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
