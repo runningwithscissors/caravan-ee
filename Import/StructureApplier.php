@@ -38,10 +38,16 @@ final class StructureApplier
         $specs = $this->ctx->plan->fieldSpecs();
         foreach ($specs as $item) {
             if ($item['spec']['type'] === 'mason' && \BisonDigital\Caravan\Plan\Plan::imports($item['spec'])) {
-                foreach (Mason::handles() as $handle) {
-                    Mason::ensureBrick($this->ctx, $handle); // before the fields that offer them
+                // Before the fields that offer them: a body's bricks, or a flexible content field's layouts.
+                if (isset($item['spec']['layouts'])) {
+                    foreach ($item['spec']['layouts'] as $layout) {
+                        Mason::ensureBrick($this->ctx, MasonLayouts::handle($layout), MasonLayouts::brick($layout));
+                    }
+                } else {
+                    foreach (Mason::handles() as $handle) {
+                        Mason::ensureBrick($this->ctx, $handle);
+                    }
                 }
-                break;
             }
         }
         $order = 1;
@@ -417,6 +423,14 @@ final class StructureApplier
                 && ! ee('Model')->get('ChannelFieldGroup')->filter('short_name', $short)->count()
                 && ($id = $this->taken('field_groups', 'group_id', 'group_name', $title, [0, $site]))) {
                 $problems[] = "field group name \"{$title}\" ({$short}) is used by existing field group #{$id}";
+            }
+        }
+        foreach ($this->ctx->plan->fieldSpecs() as $item) {
+            foreach ($item['spec']['type'] === 'mason' && Mason::installed() ? $item['spec']['layouts'] ?? [] : [] as $layout) {
+                $handle = MasonLayouts::handle($layout);
+                if (! $this->ctx->map->eeId('mason_brick', $handle) && ($id = $this->taken('mason_bricks', 'brick_id', 'handle', $handle, [$site]))) {
+                    $problems[] = "Mason brick \"{$handle}\" (layout {$layout['name']} of {$item['spec']['name']}) is used by existing brick #{$id}";
+                }
             }
         }
         if ($problems) {

@@ -19,6 +19,9 @@
   Bodies become editable Mason blocks, with images at the imported files' URLs, links to imported
   entries rewritten, and embeds as an Embed brick that Caravan creates and undo removes. What a
   Mason document cannot hold (forms, scripts, linked images) is counted in the report.
+- ACF flexible content as Mason bricks (`content.flexible: "mason"`, on the plan screen when Mason
+  is installed): a brick per layout, a brick per row, every field type the planner gives a
+  layout mapped to a Mason field kind. Fluid stays the default.
 - PageCraft layouts from Elementor's layout data: with a format 1.3 bundle, Elementor pages keep
   their columns and widths, section backgrounds (colours, global colours, images as EE files),
   padding and content width as native PageCraft sections, rows and columns. Older bundles and

@@ -124,7 +124,7 @@ final class PlanForm
                 }
             }
         }
-        $choices = ['builder_html' => ['clean', 'keep'], 'links' => ['rewrite', 'keep'], 'forms' => ['keep', 'remove'], 'body_editor' => ['mason', 'rte'], 'builder_layout' => ['pagecraft', 'none']];
+        $choices = ['builder_html' => ['clean', 'keep'], 'links' => ['rewrite', 'keep'], 'forms' => ['keep', 'remove'], 'body_editor' => ['mason', 'rte'], 'builder_layout' => ['pagecraft', 'none'], 'flexible' => ['fluid', 'mason']];
         foreach ($choices as $key => $allowed) {
             if (in_array($post['content_' . $key] ?? null, $allowed, true)) {
                 $data['content'][$key] = $post['content_' . $key];

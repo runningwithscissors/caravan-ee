@@ -296,6 +296,20 @@ $exists = '<span class="cv-badge cv-badge--updated"><i class="fal fa-link fa-fw"
                                         <label class="checkbox-label"><input type="radio" name="content_body_editor" value="<?= $opt ?>" <?= ($content['body_editor'] ?? 'rte') === $opt ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_body_editor_' . $opt) ?></div></label>
                                     <?php endforeach; ?></fieldset>
                                 <?php endif; ?>
+                                <?php
+                                $flexible = 0;
+                                foreach ($plan['field_groups'] ?? [] as $g) {
+                                    foreach ($g['fields'] ?? [] as $f) {
+                                        $flexible += isset($f['layouts']) ? 1 : 0;
+                                    }
+                                }
+                                ?>
+                                <?php if ($flexible && (\BisonDigital\Caravan\Import\Mason::installed() || ($content['flexible'] ?? 'fluid') === 'mason')) : ?>
+                                    <fieldset class="cv-option-group"><legend><?= sprintf(lang('caravan_flexible'), $flexible) ?></legend>
+                                    <?php foreach (['fluid', 'mason'] as $opt) : ?>
+                                        <label class="checkbox-label"><input type="radio" name="content_flexible" value="<?= $opt ?>" <?= ($content['flexible'] ?? 'fluid') === $opt ? 'checked' : '' ?> <?= $dis ?>><div class="checkbox-label__text"><?= lang('caravan_flexible_' . $opt) ?></div></label>
+                                    <?php endforeach; ?></fieldset>
+                                <?php endif; ?>
                                 <?php if (\BisonDigital\Caravan\Import\PageCraft::installed() || ($content['builder_layout'] ?? 'none') === 'pagecraft') : ?>
                                     <fieldset class="cv-option-group"><legend><?= lang('caravan_builder_layout') ?></legend>
                                     <?php foreach (['pagecraft', 'none'] as $opt) : ?>

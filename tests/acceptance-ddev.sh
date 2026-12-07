@@ -301,6 +301,37 @@ else
   r SKIP "PageCraft from the layout tree" "PageCraft is not installed"
 fi
 
+# 8g. ACF flexible content as Mason bricks (content.flexible "mason") ---------------------------------
+# The services' Sections field (layouts Text block and Image block) becomes a Mason field offering a
+# brick per layout, each row a brick; no Fluid field groups are made; the starter template shows
+# the bricks (and nothing for an entry without rows); undo removes the bricks. A layout with a field
+# of every type the planner gives one checks MasonLayouts against Mason's own brick normalizer.
+if [[ "$(q "SELECT COUNT(*) FROM exp_modules WHERE module_name='Mason'")" == 1 ]]; then
+  ee caravan:undo --force >/dev/null
+  fkinds=$(x php $A/tests/acceptance/checks.php mason-layout-kinds)
+  ee caravan:plan $B13 --plan=$T/plan-fx.json >/dev/null
+  x php $A/tests/acceptance/checks.php plan-set $T/plan-fx.json content.flexible '"mason"' >/dev/null
+  rte $T/plan-fx.json
+  fimp=$(ee caravan:import $B13 --plan=$T/plan-fx.json --media-from=$MEDIA)
+  fbricks=$(q "SELECT GROUP_CONCAT(b.handle ORDER BY b.handle) FROM exp_mason_bricks b JOIN exp_caravan_ids i ON i.ee_id=b.brick_id AND i.kind='mason_brick'")
+  ftype=$(q "SELECT field_type FROM exp_channel_fields WHERE field_name='sections'")
+  fgroups=$(q "SELECT COUNT(*) FROM exp_field_groups WHERE short_name LIKE 'sections\\_%'")
+  curl -sk -o /dev/null "$U/services/web-design/"
+  fpage=$(curl -sk "$U/services/web-design/" | tr -d '\n')
+  ftext=$(echo "$fpage" | grep -o 'caravan-layout--sections_text_block' | wc -l | tr -d ' ')
+  fimg=$(echo "$fpage" | grep -o 'caravan-layout__image" src="https://[^"]*/uploads/' | wc -l | tr -d ' ')
+  fhead=$(echo "$fpage" | grep -o '<h2 class="caravan-layout__heading">Why us</h2>\|<div class="caravan-layout__text"><p>Book a call.</p></div>\|<div class="caravan-layout__caption">Our studio</div>' | sort -u | wc -l | tr -d ' ')
+  fleft=$(echo "$fpage" | grep -o '{brick:\|{if \|{file:' | wc -l | tr -d ' ')
+  fempty=$(curl -sk "$U/sample-page/" | grep -c '<dt>Sections</dt>\|caravan-layout')
+  ee caravan:undo --force >/dev/null
+  fafter=$(q "SELECT COUNT(*) FROM exp_mason_bricks WHERE handle LIKE 'sections\\_%'")
+  [[ "$fkinds" == "ok 22 fields" && "$fbricks" == "sections_image_block,sections_text_block" && "$ftype" == mason && "$fgroups" == 0 && "$ftext" == 2 && "$fimg" == 1 && "$fhead" == 3 && "$fleft" == 0 && "$fempty" == 0 && "$fafter" == 0 && "$fimp" == *"9 flexible content rows as Mason bricks"* ]] \
+    && r PASS "ACF flexible content as Mason: a brick per layout (every planned field type maps to a Mason kind), each row a brick in order with its text, rich text and image; no Fluid groups; undo removes the bricks" "$fkinds; bricks $fbricks; field $ftype; Fluid groups $fgroups; page: text blocks $ftext, images $fimg, values $fhead of 3, tags left $fleft; empty entry shows $fempty; after undo: $fafter" \
+    || r FAIL "ACF flexible content as Mason" "kinds=$fkinds bricks=$fbricks type=$ftype groups=$fgroups text=$ftext img=$fimg head=$fhead left=$fleft empty=$fempty after=$fafter | $(echo "$fimp" | grep -E 'Content|rror' | head -3)"
+else
+  r SKIP "ACF flexible content as Mason" "Mason is not installed"
+fi
+
 # 9. Resume ---------------------------------------------------------------------------------
 ee caravan:undo --force >/dev/null
 crash=$(ddev exec "CARAVAN_DEBUG_DIE_AFTER_RECORDS=470 php system/ee/eecli.php caravan:import $B --plan=$T/plan.json --media-from=$MEDIA" 2>&1 | grep -c "CARAVAN_DEBUG_DIE_AFTER_RECORDS reached")

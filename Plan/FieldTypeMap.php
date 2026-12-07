@@ -308,7 +308,7 @@ final class FieldTypeMap
     /**
      * @param array<string, true> $taken
      */
-    private static function uniqueLocal(string $name, array &$taken): string
+    public static function uniqueLocal(string $name, array &$taken): string
     {
         $candidate = $name;
         for ($i = 2; isset($taken[$candidate]); $i++) {

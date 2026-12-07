@@ -20,7 +20,29 @@ final class Plan
 
     public function __construct(array $data)
     {
-        $this->data = self::applyBuilderLayout(self::applyBodyEditor($data));
+        $this->data = self::applyFlexible(self::applyBuilderLayout(self::applyBodyEditor($data)));
+    }
+
+    /**
+     * content.flexible ("fluid" or "mason") decides what every flexible content field becomes: a
+     * Fluid field (a field group per layout) or a Mason field (a brick per layout). The spec keeps
+     * its layouts either way, so switching back and forth is lossless.
+     */
+    private static function applyFlexible(array $data): array
+    {
+        $choice = $data['content']['flexible'] ?? null;
+        if (! in_array($choice, ['fluid', 'mason'], true)) {
+            return $data;
+        }
+        foreach ($data['field_groups'] ?? [] as $g => $group) {
+            foreach ($group['fields'] ?? [] as $f => $spec) {
+                if (isset($spec['layouts']) && in_array($spec['type'] ?? null, ['fluid_field', 'mason'], true)) {
+                    $data['field_groups'][$g]['fields'][$f]['type'] = $choice === 'mason' ? 'mason' : 'fluid_field';
+                }
+            }
+        }
+
+        return $data;
     }
 
     /**
@@ -224,7 +246,7 @@ final class Plan
                 if (! self::imports($spec)) {
                     continue; // skipped (password, taxonomy that saves terms…)
                 }
-                foreach ($spec['layouts'] ?? [] as $layout) {
+                foreach ($spec['type'] === 'fluid_field' ? $spec['layouts'] ?? [] : [] as $layout) {
                     foreach ($layout['fields'] as $inner) {
                         if (self::imports($inner)) {
                             $out[] = ['group' => $layout['group']['short_name'], 'spec' => $inner, 'layout_of' => $spec['key']];
@@ -258,7 +280,7 @@ final class Plan
     /** A content.* setting, with the default a plan written before it existed gets. */
     public function contentSetting(string $key): string
     {
-        $defaults = ['builder_html' => 'clean', 'links' => 'rewrite', 'forms' => 'keep', 'body_editor' => 'rte', 'builder_layout' => 'none'];
+        $defaults = ['builder_html' => 'clean', 'links' => 'rewrite', 'forms' => 'keep', 'body_editor' => 'rte', 'builder_layout' => 'none', 'flexible' => 'fluid'];
 
         return (string) ($this->data['content'][$key] ?? $defaults[$key] ?? '');
     }
@@ -337,6 +359,11 @@ final class Plan
             $problems[] = 'content.body_editor must be rte or mason';
         } elseif (($content['body_editor'] ?? 'rte') === 'mason' && ! \BisonDigital\Caravan\Import\Mason::installed()) {
             $problems[] = 'content.body_editor is mason, but the Mason add-on is not installed: install it or choose rte';
+        }
+        if (! in_array($content['flexible'] ?? 'fluid', ['fluid', 'mason'], true)) {
+            $problems[] = 'content.flexible must be fluid or mason';
+        } elseif (($content['flexible'] ?? 'fluid') === 'mason' && ! \BisonDigital\Caravan\Import\Mason::installed()) {
+            $problems[] = 'content.flexible is mason, but the Mason add-on is not installed: install it or choose fluid';
         }
         if (! in_array($content['builder_layout'] ?? 'none', ['pagecraft', 'none'], true)) {
             $problems[] = 'content.builder_layout must be pagecraft or none';

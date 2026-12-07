@@ -367,6 +367,26 @@ caravan-ee-backups/before-trial-5-files.tgz). 3,180 entries in about 5 minutes, 
 - WordPress's navigation block writes a `<ul>` directly inside a `<ul>` with no `<li>` before it;
   its items are taken into the outer list. Table captions become a paragraph before the table.
 
+## Mason Phase 3: ACF flexible content as bricks (2026-12-07)
+
+- `content.flexible` ("fluid" default, or "mason"), applied at plan load like body_editor: a spec
+  with `layouts` flips between fluid_field and mason and keeps its layouts, so switching is
+  lossless. Plan::fieldSpecs() lists layout fields only for fluid_field, so no EE fields or field
+  groups are made for a Mason one.
+- `Import/MasonLayouts.php` (pure): brick handle = the layout's would-be field group short name;
+  field handles = the ACF field names (local to the brick); EE type → Mason kind (Grid →
+  repeater, file_grid → repeater of `file`, rte → rich_text, member → text of screen names, JSON
+  → textarea). The partial shows each field when set (toggles and colours not shown).
+- Values (ValueConverter::masonFieldValue): rich_text via MasonDoc (an embed brick inside becomes
+  its link), dates as Y-m-d(+ H:i), relationships as EE entry ids (filled in the references
+  pass: hasReferences already looks into layouts), files `{file:ID:url}`.
+- The field is `blocks_only` and offers only its layouts' bricks. Preflight refuses a layout
+  whose brick handle a brick Caravan did not create already has.
+- Mason stores an empty field as an empty document, which `{if field}` treats as set: starter
+  templates put these fields after the `<dl>` without a label.
+- checks.php `mason-layout-kinds` runs a layout with every type through Mason's
+  BrickLibrary::normalize. Suite 8g imports the 1.3 fixture with `flexible: mason`.
+
 ## PageCraft Level 2: layouts from the layout tree (2026-12-07)
 
 - Bundle 1.3 `content.layout` (Elementor only so far): containers with direction, widths, gap,

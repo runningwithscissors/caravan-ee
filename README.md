@@ -67,7 +67,7 @@ entry ID) to `system/user/cache/caravan/jobs/<job_id>/`.
 | Post type | Channel (same short name), with a `{channel}_wordpress` field group: body (`rte`, rendered HTML with media URLs rewritten; `mason` when Mason is installed, see below), `wp_raw` (hidden textarea with the original block/shortcode source), excerpt, featured image, parent (hierarchical types) — each only when the bundle has data for it |
 | Taxonomy | Category group (hierarchy kept). A term's image (bundle 1.2 from WordPress 0.6.0: WooCommerce product category thumbnails) becomes the category's own image, `{category_image}`; a term without one leaves an image set in EE as it is |
 | ACF / SCF field group | Field group with the same title |
-| ACF field types | see `Plan/FieldTypeMap.php`: groups and links flatten into fields, repeaters become Grid, flexible content becomes Fluid with one field group per layout, galleries become File Grid; anything EE cannot nest is kept as JSON and reported |
+| ACF field types | see `Plan/FieldTypeMap.php`: groups and links flatten into fields, repeaters become Grid, flexible content becomes Fluid with one field group per layout (or Mason with a brick per layout), galleries become File Grid; anything EE cannot nest is kept as JSON and reported |
 | Post types that are not content | Not public in WordPress (plugin data), or a page-builder template library (Elementor, Beaver Builder, Divi, Oxygen, Bricks, Brizy): channel switched off, with the reason in `import_note`; their taxonomies are skipped with them |
 | Status | publish/future → `open`; draft, pending, private → statuses of the same name (created if missing) |
 | Password-protected entries | `closed` (EE has no per-entry password); set `password_protected.status` to `open` to publish them |
@@ -114,6 +114,15 @@ Everything else becomes rich text as above. Each brick's partial lays it out wit
 until the site styles its `caravan-*` classes. Caravan creates all seven bricks with the Mason
 fields, which offer them, so editors can use them in new posts too. Undo deletes them, unless a
 Mason field Caravan did not create still offers one.
+
+ACF flexible content can go into Mason too (`content.flexible: "mason"`; the plan screen offers
+it when Mason is installed and the site has flexible content, `fluid` is the default). The field
+becomes a Mason field that offers one brick per layout (named after the layout, e.g.
+*Sections: Text block*), and each row becomes a brick in order, its values in the brick's fields:
+text, rich text, images and files (EE file tags), links, numbers, dates, choices, toggles, colours,
+repeaters (as Mason Grids) and relationships (as related entries). Each brick gets a plain
+partial (`caravan-layout__{field}` classes, headings as `h2`) to restyle or replace. No Fluid
+field groups are made. Undo deletes the bricks with the field.
 
 **PageCraft.** With Bison Digital's PageCraft add-on installed, a channel with page-builder
 entries (Elementor, Divi, Beaver Builder…) also gets a **layout** field (`{channel}_layout`, a
@@ -171,7 +180,8 @@ Under the body, `page`, `entry`, `index` and `{prefix}_entry` list the entry's f
 fields (ACF, Pods, Meta Box, WooCommerce…) by their labels: choices by their labels, dates in the
 WordPress site's time zone (as WordPress shows them), images as images, other files and URLs as
 links (a link field with its title), Grids as tables, relationships as links to the related
-entries. Empty fields, toggles that are off, values kept as JSON and Fluid fields are left out.
+entries. Empty fields, toggles that are off, values kept as JSON and Fluid fields are left out;
+flexible content imported into Mason follows the list as its bricks.
 
 When the import brings in comments, `page`, `entry`, `index` and `{prefix}_entry` list each
 entry's approved comments under it, oldest first (EE comments are flat). There is no comment form:

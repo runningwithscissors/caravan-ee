@@ -77,6 +77,11 @@ final class FieldSettings
 
             case 'mason':
                 // Rich text and bricks, the full toolbar, and Caravan's bricks (embeds, galleries, columns…).
+                if (isset($spec['layouts'])) {
+                    // Flexible content: only its layouts' bricks, as a Fluid field offers only its layouts.
+                    return ['mason_mode' => 'blocks_only', 'mason_toolbar' => 'full', 'mason_tools' => [], 'mason_bricks' => array_map([MasonLayouts::class, 'handle'], $spec['layouts']), 'mason_min_height' => 200, 'field_fmt' => 'none'];
+                }
+
                 return ['mason_mode' => 'rt_blocks', 'mason_toolbar' => 'full', 'mason_tools' => [], 'mason_bricks' => Mason::handles(), 'mason_min_height' => 300, 'field_fmt' => 'none'];
 
             case 'url':

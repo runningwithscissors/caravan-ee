@@ -109,6 +109,113 @@ final class ValueConverter
     }
 
     /**
+     * Flexible content rows → a Mason document of bricks, one per row in order, each layout's
+     * brick (MasonLayouts) holding the row's values in Mason's storage for each field kind.
+     */
+    private function masonLayouts(array $spec, array $rows, bool $refs): string
+    {
+        $layouts = [];
+        foreach ($spec['layouts'] as $layout) {
+            $layouts[$layout['name']] = $layout;
+        }
+        $content = [];
+        foreach ($rows as $row) {
+            $layout = $layouts[$row['layout'] ?? ''] ?? null;
+            if (! $layout || ! empty($row['unrecognized'])) {
+                $refs || $this->ctx->report->note('flexible content rows skipped (layout not in the plan)', $spec['name'] . ':' . ($row['layout'] ?? '?'));
+                continue;
+            }
+            $values = [];
+            foreach (MasonLayouts::handles($layout) as $key => $handle) {
+                foreach ($layout['fields'] as $inner) {
+                    if ($inner['key'] === $key) {
+                        $values[$handle] = $this->masonFieldValue($inner, $this->fromFields($inner['source'], (array) ($row['fields'] ?? [])), $refs);
+                    }
+                }
+            }
+            $content[] = ['type' => 'masonBrick', 'attrs' => ['type' => MasonLayouts::handle($layout), 'v' => 1, 'values' => $values]];
+        }
+        if (! $content) {
+            return '';
+        }
+        if (! $refs) {
+            $this->ctx->report->count('content', 'flexible content rows as Mason bricks', count($content));
+        }
+
+        return json_encode(['type' => 'doc', 'schemaVersion' => MasonDoc::SCHEMA_VERSION, 'content' => $content], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /** One brick field's value, as Mason stores its kind. */
+    private function masonFieldValue(array $spec, $node, bool $refs)
+    {
+        $value = is_array($node) && array_key_exists('value', $node) ? $node['value'] : $node;
+        switch (MasonLayouts::kind($spec)) {
+            case 'rich_text':
+                $html = is_string($value) ? $this->rewriter->rewrite($value, $spec['name']) : '';
+                $this->masonDoc ??= new MasonDoc(Mason::fileUrls());
+                $content = [];
+                foreach (trim($html) !== '' ? $this->masonDoc->convert($html)['doc']['content'] : [] as $n) {
+                    if (($n['type'] ?? '') === 'masonBrick') {
+                        // Rich text inside a brick holds no bricks: an embedded player becomes its link.
+                        $url = (string) ($n['attrs']['values']['url'] ?? '');
+                        $url !== '' && $content[] = ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $url, 'marks' => [['type' => 'link', 'attrs' => ['href' => $url]]]]]];
+                        continue;
+                    }
+                    $content[] = $n;
+                }
+
+                return ['type' => 'doc', 'content' => $content ?: [['type' => 'paragraph']]];
+
+            case 'toggle':
+                return ! empty($value);
+
+            case 'date':
+                $ts = $this->date($value, ($spec['acf_type'] ?? '') === 'date_time_picker');
+
+                return $ts ? date(($spec['acf_type'] ?? '') === 'date_time_picker' ? 'Y-m-d H:i' : 'Y-m-d', (int) $ts) : '';
+
+            case 'relationship':
+                return array_values(array_map('intval', (array) ($this->convert($spec, $node, $refs, 0)['data'] ?? [])));
+
+            case 'repeater':
+                $rows = [];
+                if ($spec['type'] === 'file_grid') {
+                    foreach ((array) $value as $mediaId) {
+                        ($file = $this->file($mediaId, $spec['name'])) !== '' && $rows[] = ['file' => $file];
+                    }
+
+                    return $rows;
+                }
+                foreach (array_values((array) $value) as $row) {
+                    if (! is_array($row)) {
+                        continue;
+                    }
+                    $cells = [];
+                    foreach ($spec['columns'] ?? [] as $col) {
+                        if (MasonLayouts::field($col, true) !== null) {
+                            $cells[$col['name']] = $this->masonFieldValue($col, $this->fromFields($col['source'], $row), $refs);
+                        }
+                    }
+                    $rows[] = $cells;
+                }
+
+                return $rows;
+        }
+        if (($spec['type'] ?? '') === 'member') {
+            $names = [];
+            foreach ((array) $value as $id) {
+                $mid = $this->member((int) $id, $spec['name']);
+                $mid && $names[] = (string) ee()->db->select('screen_name')->where('member_id', $mid)->get('members')->row('screen_name');
+            }
+
+            return implode(', ', array_filter($names));
+        }
+        $v = $this->convert($spec, $node, $refs, 0);
+
+        return is_array($v) ? array_values($v) : $v;
+    }
+
+    /**
      * A builder entry's layout tree (bundle 1.3) → PageCraft sections with the page's columns,
      * backgrounds and spacing (PageCraftLayout). Each widget's HTML is cleaned as a whole page is.
      */
@@ -365,6 +472,9 @@ final class ValueConverter
                 return is_string($value) ? $this->rewriter->rewrite($value, $spec['name']) : '';
 
             case 'mason':
+                if (isset($spec['layouts'])) {
+                    return $this->masonLayouts($spec, (array) $value, $refs);
+                }
                 if (is_array($node) && ! empty($node['blocks'])) {
                     return $this->masonBlocks($node['blocks'], $spec['name']);
                 }

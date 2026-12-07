@@ -589,6 +589,52 @@ switch ($cmd) {
         echo json_encode($t), "\n";
         break;
 
+    case 'mason-layout-kinds':
+        // A flexible content layout with a field of every type the planner gives a layout → the
+        // brick MasonLayouts builds, through Mason's own definition normalizer: every field kept,
+        // of the expected kind; the partial's loops balanced and every field referenced.
+        $root = dirname(__DIR__, 2);
+        foreach (['Plan/Plan.php', 'Plan/FieldTypeMap.php', 'Import/MasonLayouts.php'] as $f) {
+            require_once "$root/$f";
+        }
+        require_once dirname($root) . '/mason/Service/BrickLibrary.php';
+        $f = fn ($name, $type, $settings = [], $extra = []) => ['key' => "k/$name", 'label' => ucfirst($name), 'name' => "sections_demo_$name", 'source' => ['path' => [$name]], 'type' => $type, 'settings' => $settings] + $extra;
+        $layout = ['name' => 'demo', 'group' => ['short_name' => 'sections_demo', 'title' => 'Sections: Demo'], 'fields' => [
+            $f('heading', 'text'), $f('intro', 'textarea'), $f('body', 'rte'), $f('email', 'email_address'), $f('link', 'url'),
+            $f('count', 'number', ['min' => 1]), $f('level', 'slider', ['min' => 0, 'max' => 10, 'step' => 1]), $f('tint', 'colorpicker'),
+            $f('when', 'date'), $f('wide', 'toggle'), $f('tier', 'select', ['choices' => ['a' => 'A', 'b' => 'B']]),
+            $f('side', 'radio', ['choices' => ['l' => 'Left']]), $f('size', 'selectable_buttons', ['choices' => ['s' => 'S']]),
+            $f('tags', 'multi_select', ['choices' => ['x' => 'X']]), $f('extras', 'checkboxes', ['choices' => ['y' => 'Y']]),
+            $f('photo', 'file', ['content_type' => 'image']), $f('doc', 'file', ['content_type' => 'all']), $f('photos', 'file_grid'),
+            $f('rows', 'grid', [], ['columns' => [['name' => 'label', 'label' => 'Label', 'type' => 'text', 'settings' => []], ['name' => 'pic', 'label' => 'Pic', 'type' => 'file', 'settings' => ['content_type' => 'image']], ['name' => 'more', 'label' => 'More', 'type' => 'rte', 'settings' => []]]]),
+            $f('related', 'relationship', ['max' => 3]), $f('owner', 'member'), $f('map', 'textarea', ['json' => true]),
+            $f('skipped', 'text', [], ['import' => false]),
+        ]];
+        $want = ['heading' => 'text', 'intro' => 'textarea', 'body' => 'rich_text', 'email' => 'email', 'link' => 'url', 'count' => 'number', 'level' => 'range', 'tint' => 'color',
+            'when' => 'date', 'wide' => 'toggle', 'tier' => 'select', 'side' => 'radio', 'size' => 'buttons', 'tags' => 'multi_select', 'extras' => 'checkboxes',
+            'photo' => 'file', 'doc' => 'file', 'photos' => 'repeater', 'rows' => 'repeater', 'related' => 'relationship', 'owner' => 'text', 'map' => 'textarea'];
+        $brick = \BisonDigital\Caravan\Import\MasonLayouts::brick($layout);
+        $norm = (new \BisonDigital\Mason\Service\BrickLibrary(1))->normalize([['handle' => 'sections_demo'] + $brick]);
+        $got = [];
+        foreach ($norm[0]['fields'] ?? [] as $fd) {
+            $got[$fd['handle']] = $fd['kind'];
+        }
+        $problems = [];
+        $got === $want || $problems[] = 'kinds ' . json_encode(array_diff_assoc($want, $got) + array_diff_assoc($got, $want));
+        $cols = array_column($norm[0]['fields'][array_search('rows', array_keys($got))]['settings']['columns'] ?? [], 'kind', 'handle');
+        $cols === ['label' => 'text', 'pic' => 'file', 'more' => 'rich_text'] || $problems[] = 'grid columns ' . json_encode($cols);
+        preg_match_all('/\{brick:([a-z_]+)\}/', $brick['partial'], $m);
+        preg_match_all('/\{\/brick:([a-z_]+)\}/', $brick['partial'], $close);
+        foreach ($close[1] as $loop) {
+            substr_count($brick['partial'], '{brick:' . $loop . '}') === 1 || $problems[] = "loop $loop opened more than once";
+        }
+        $missing = array_diff(array_diff(array_keys($want), ['wide', 'tint']), $m[1]);
+        $missing && $problems[] = 'not in the partial: ' . implode(', ', $missing);
+        substr_count($brick['partial'], '{if ') === substr_count($brick['partial'], '{/if}') || $problems[] = 'unbalanced {if}';
+        str_contains($brick['partial'], '<h2 class="caravan-layout__heading">') || $problems[] = 'heading not an h2';
+        echo $problems ? implode('; ', $problems) : 'ok ' . count($got) . ' fields', "\n";
+        break;
+
     case 'mason-offers':
         // How many Mason fields offer brick $a (field settings are serialized and base64-encoded).
         $db = new mysqli('db', 'db', 'db', 'db');

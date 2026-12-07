@@ -26,7 +26,7 @@ final class Mason
         return self::$installed;
     }
 
-    /** Every brick Caravan imports into: created with a Mason body field, which offers them all. */
+    /** Every brick a Mason body imports into: created with a Mason body field, which offers them all. */
     public static function handles(): array
     {
         return array_keys(self::BRICKS);
@@ -41,16 +41,17 @@ final class Mason
     }
 
     /**
-     * A brick Caravan imports into (the embed brick, or one of MasonBlocks'): created when
+     * A brick Caravan imports into (the embed brick, one of MasonBlocks', or a flexible content
+     * layout's, whose definition MasonLayouts builds and the caller passes): created when
      * missing and recorded so undo removes it. A brick of that handle the site already has is
      * used as it is, never changed.
      */
-    public static function ensureBrick(Context $ctx, string $handle): void
+    public static function ensureBrick(Context $ctx, string $handle, ?array $brick = null): void
     {
         if ($ctx->map->eeId('mason_brick', $handle)) {
             return;
         }
-        $brick = self::BRICKS[$handle] ?? null;
+        $brick ??= self::BRICKS[$handle] ?? null;
         if ($brick === null) {
             throw new \InvalidArgumentException("No Caravan brick {$handle}");
         }

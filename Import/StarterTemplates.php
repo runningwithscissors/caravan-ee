@@ -455,6 +455,7 @@ final class StarterTemplates
     private function groupFields(string $type): string
     {
         $out = [];
+        $after = [];
         foreach ((array) ($this->ctx->plan->channel($type)['field_groups'] ?? []) as $key) {
             $specs = (array) ($this->ctx->plan->fieldGroup($key)['fields'] ?? []);
             foreach ($specs as $spec) {
@@ -497,13 +498,22 @@ final class StarterTemplates
                         break;
                     case 'fluid_field':
                         break;
+                    case 'mason':
+                        if (isset($spec['layouts'])) {
+                            // Flexible content as bricks: shown as they are, after the list (an
+                            // empty Mason field still holds an empty document, so {if} cannot hide a label).
+                            $after[] = '<div class="caravan-flexible caravan-flexible--' . $f . '">{' . $f . '}</div>';
+                            break;
+                        }
+                        $out[] = '{if ' . $f . '}' . $item(self::plain($spec, $f, $this->sourceZone())) . '{/if}';
+                        break;
                     default:
                         $out[] = '{if ' . $f . '}' . $item(self::plain($spec, $f, $this->sourceZone())) . '{/if}';
                 }
             }
         }
 
-        return $out ? "<dl class=\"fields\">\n" . implode("\n", $out) . "\n</dl>" : '';
+        return ($out ? "<dl class=\"fields\">\n" . implode("\n", $out) . "\n</dl>" : '') . ($after ? "\n" . implode("\n", $after) : '');
     }
 
     /** A Grid as a table: one row per Grid row, a header from the column labels. */
